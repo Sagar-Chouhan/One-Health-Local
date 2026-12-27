@@ -239,6 +239,21 @@ async def lifespan(app: FastAPI):
                                 'DISTRICT_AUTHORITY'::text, 'STATE_AUTHORITY'::text,
                                 'RESPONSE'::text, 'FOLLOW_UP'::text, 'CLOSURE'::text
                             ]));
+
+                        ALTER TABLE public.alert
+                            ADD COLUMN IF NOT EXISTS current_owner_supervisor_id INTEGER REFERENCES public.cohv_supervisor (supervisor_id),
+                            ADD COLUMN IF NOT EXISTS current_owner_admin_id INTEGER REFERENCES public.master_admin_account (admin_id),
+                            ADD COLUMN IF NOT EXISTS closed_by_supervisor_id INTEGER REFERENCES public.cohv_supervisor (supervisor_id),
+                            ADD COLUMN IF NOT EXISTS closed_by_admin_id INTEGER REFERENCES public.master_admin_account (admin_id),
+                            ADD COLUMN IF NOT EXISTS closure_remarks TEXT;
+
+                        CREATE INDEX IF NOT EXISTS ix_alert_owner_sup_open
+                            ON public.alert (current_owner_supervisor_id)
+                            WHERE closure_status = 'OPEN' AND current_owner_supervisor_id IS NOT NULL;
+
+                        CREATE INDEX IF NOT EXISTS ix_alert_owner_admin_open
+                            ON public.alert (current_owner_admin_id)
+                            WHERE closure_status = 'OPEN' AND current_owner_admin_id IS NOT NULL;
                     END IF;
 
                     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'alert_escalation_log') THEN

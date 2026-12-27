@@ -139,6 +139,14 @@ class AlertRow(BaseModel):
     severity: str | None = None
     current_owner: str | None = None
     closure_status: str | None = None
+    can_act: bool = True
+    current_owner_supervisor_id: int | None = None
+    current_owner_admin_id: int | None = None
+    owner_label: str | None = None
+    closed_at: datetime | None = None
+    closed_by_name: str | None = None
+    closed_by_department: str | None = None
+    closure_remarks: str | None = None
     origin_scope: str = "OWN_TEAM"
     escalated_by_me: bool = False
     escalation_count: int = 0

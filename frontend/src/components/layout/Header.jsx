@@ -6,6 +6,7 @@ import { clearSession } from "@/lib/session.js";
 import { useSelector } from "react-redux";
 import { selectSession } from "@/store/authSlice.js";
 import { apiAuthPost } from "@/lib/api.js";
+import NotificationBell from "@/components/layout/NotificationBell.jsx";
 
 function GovStrip() {
   const toast = useToast();
@@ -235,8 +236,8 @@ export default function Header({ mode, active }) {
         <div className="h-1 bg-[#802b48] w-full" aria-hidden="true" />
       ) : (
         <nav className={`bg-[#b85c78] px-4 md:px-8 shadow-xs ${open ? "block" : "hidden lg:block"}`} aria-label="Main">
-          <div className="w-full flex items-center">
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-1 w-full py-1">
+          <div className="w-full flex items-center justify-between gap-2">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-1 py-1">
               {tabs.map((tab) =>
                 tab.to ? (
                   <Link
@@ -276,6 +277,7 @@ export default function Header({ mode, active }) {
                 Sign out
               </a>
             </div>
+            {mode === "supervisor" && <NotificationBell />}
           </div>
         </nav>
       )}

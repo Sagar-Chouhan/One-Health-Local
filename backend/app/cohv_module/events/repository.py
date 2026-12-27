@@ -244,12 +244,14 @@ def insert_alert(db: Session, params: dict) -> str:
                 volunteer_id, device_id, alert_category_id, event_report_id,
                 event_category, alert_date, village_lgd_code,
                 description, action_taken, is_auto_generated, current_stage,
-                closure_status, latitude, longitude, gps_accuracy_m, gps_unavailable_reason
+                closure_status, current_owner_supervisor_id,
+                latitude, longitude, gps_accuracy_m, gps_unavailable_reason
             ) VALUES (
                 :volunteer_id, :device_id, :alert_category_id, :event_report_id,
                 :event_category, :alert_date, :village_lgd_code,
                 :description, :action_taken, FALSE, 'SUPERVISOR',
-                'OPEN', :latitude, :longitude, :gps_accuracy_m, :gps_unavailable_reason
+                'OPEN', (SELECT supervisor_id FROM public.volunteer_registration WHERE volunteer_id = :volunteer_id),
+                :latitude, :longitude, :gps_accuracy_m, :gps_unavailable_reason
             )
             RETURNING alert_code
             """

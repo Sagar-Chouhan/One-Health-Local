@@ -192,14 +192,13 @@ def prepare_new_alert_email(db: Session, *, alert_code: str) -> list[dict[str, s
     rows = [
         ("Alert Code", ctx["alert_code"]),
         ("Alert Type", ctx["alert_name"]),
-        ("Severity", ctx["severity"]),
         ("Raised At", raised_at),
         ("Volunteer", volunteer_label),
         ("Location", _join_location(ctx)),
         ("Description", ctx.get("description") or "—"),
         ("Action Taken", ctx.get("action_taken") or "—"),
     ]
-    subject = f"[SETU Alert] {ctx['alert_code']} – {ctx['alert_name']} ({ctx['severity']})"
+    subject = f"[SETU Alert] {ctx['alert_code']} – {ctx['alert_name']}"
     html_body, text_body = _render_alert_email(
         heading="New Alert Raised",
         intro="A volunteer assigned to you has raised a new health alert that requires your review.",
@@ -309,7 +308,6 @@ def prepare_escalation_emails(
     rows = [
         ("Alert Code", ctx["alert_code"]),
         ("Alert Type", ctx["alert_name"]),
-        ("Severity", ctx["severity"]),
         ("Raised At", raised_at),
         ("Escalation Type", esc_label),
         ("Escalated By", sender_label),
@@ -318,7 +316,7 @@ def prepare_escalation_emails(
         ("Remarks", (remarks or "").strip() or "—"),
         ("Description", ctx.get("description") or "—"),
     ]
-    subject = f"[SETU Escalated Alert] {ctx['alert_code']} – {esc_label} ({ctx['severity']})"
+    subject = f"[SETU Escalated Alert] {ctx['alert_code']} – {esc_label}"
 
     payloads: list[dict[str, str]] = []
     for rec in recipients:

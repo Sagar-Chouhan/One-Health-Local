@@ -305,6 +305,8 @@ def act_on_alert(
             department_name=data.department,
             target_supervisor_id=data.target_supervisor_id,
         )
+    except PermissionError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     if row is None:
@@ -484,6 +486,8 @@ def act_on_verification(
             department_ids=dept_ids or None,
             target_supervisor_id=data.target_supervisor_id,
         )
+    except PermissionError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     if row is None:

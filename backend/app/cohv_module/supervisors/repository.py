@@ -439,6 +439,8 @@ def _find_accessible_alert(db: Session, supervisor_id: int, alert_id: int) -> di
             """
             SELECT a.alert_id, a.alert_code, a.volunteer_id, a.current_stage,
                    a.closure_status, a.department_id,
+                   a.current_owner_supervisor_id, a.current_owner_admin_id,
+                   v.supervisor_id AS assigned_supervisor_id,
                    COALESCE(h.state_lgd_code, v.state_lgd_code) AS state_lgd_code,
                    COALESCE(h.state_name, st.state_name) AS state_name,
                    COALESCE(h.district_lgd_code, v.district_lgd_code) AS district_lgd_code,
@@ -504,6 +506,23 @@ def team_alerts(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                    a.action_taken, a.closure_status, a.current_stage, a.department_id,
                    COALESCE(NULLIF(a.event_category, ''), ac.alert_category_name) AS alert_name,
                    a.risk_level AS severity, dm.department_name AS current_owner,
+                   a.current_owner_supervisor_id, a.current_owner_admin_id,
+                   (a.closure_status = 'OPEN'
+                    AND a.current_owner_admin_id IS NULL
+                    AND COALESCE(a.current_owner_supervisor_id, v.supervisor_id) = :me) AS can_act,
+                   CASE
+                       WHEN a.current_owner_admin_id IS NOT NULL THEN COALESCE(oadm.account_name, 'Nodal Officer')
+                       WHEN osup.supervisor_id IS NOT NULL THEN
+                           CASE WHEN COALESCE(odm.department_name, osup.department_name) IS NOT NULL
+                                THEN osup.supervisor_name || ' · ' || COALESCE(odm.department_name, osup.department_name)
+                                ELSE osup.supervisor_name
+                           END
+                       ELSE NULL
+                   END AS owner_label,
+                   a.closed_at,
+                   COALESCE(csup.supervisor_name, cadm.account_name) AS closed_by_name,
+                   COALESCE(cdm.department_name, csup.department_name) AS closed_by_department,
+                   a.closure_remarks,
                    a.alert_date, a.captured_at, a.created_at,
                    v.volunteer_name, v.volunteer_code,
                    COALESCE(h.state_lgd_code, v.state_lgd_code) AS state_lgd_code,
@@ -549,6 +568,12 @@ def team_alerts(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
             LEFT JOIN public.master_admin_account tadm ON tadm.admin_id = latest.target_admin_id
             LEFT JOIN public.cohv_supervisor fsup ON fsup.supervisor_id = latest.from_supervisor_id
             LEFT JOIN public.department_master fdm ON fdm.department_id = fsup.department_id
+            LEFT JOIN public.cohv_supervisor osup ON osup.supervisor_id = COALESCE(a.current_owner_supervisor_id, v.supervisor_id)
+            LEFT JOIN public.department_master odm ON odm.department_id = osup.department_id
+            LEFT JOIN public.master_admin_account oadm ON oadm.admin_id = a.current_owner_admin_id
+            LEFT JOIN public.cohv_supervisor csup ON csup.supervisor_id = a.closed_by_supervisor_id
+            LEFT JOIN public.department_master cdm ON cdm.department_id = csup.department_id
+            LEFT JOIN public.master_admin_account cadm ON cadm.admin_id = a.closed_by_admin_id
             WHERE v.supervisor_id = :me
                OR EXISTS (
                    SELECT 1 FROM public.alert_escalation_log l
@@ -756,7 +781,22 @@ def set_alert_status(
     if not alert:
         return None
 
+    if alert.get("closure_status") == "CLOSED":
+        raise ValueError("This alert is already closed.")
+
+    if alert.get("current_owner_admin_id") is not None:
+        raise PermissionError("This alert has been escalated to District/State Nodal and is awaiting nodal action.")
+
+    owner_sup_id = alert.get("current_owner_supervisor_id")
+    if owner_sup_id is None:
+        owner_sup_id = alert.get("assigned_supervisor_id")
+    if owner_sup_id != supervisor_id:
+        raise PermissionError("Only the current owning supervisor can escalate or close this alert.")
+
     if action in ("resolve", "close"):
+        clean_remarks = (remarks or "").strip()
+        if not clean_remarks:
+            raise ValueError("Action taken is required to close this alert.")
         row = db.execute(
             text(
                 """
@@ -764,12 +804,14 @@ def set_alert_status(
                    SET closure_status = 'CLOSED',
                        current_stage = 'CLOSURE',
                        closed_at = CURRENT_TIMESTAMP,
+                       closed_by_supervisor_id = :me,
+                       closure_remarks = :remarks,
                        updated_at = CURRENT_TIMESTAMP
                  WHERE alert_id = :aid
-                RETURNING alert_id, alert_code, closure_status, current_stage
+                RETURNING alert_id, alert_code, closure_status, current_stage, closed_at, closure_remarks
                 """
             ),
-            {"aid": alert_id},
+            {"aid": alert_id, "me": supervisor_id, "remarks": clean_remarks},
         ).mappings().one()
         db.execute(
             text(
@@ -779,10 +821,23 @@ def set_alert_status(
                 VALUES (:aid, 'CLOSURE', :me, :remarks)
                 """
             ),
-            {"aid": alert_id, "me": supervisor_id, "remarks": remarks or "Alert closed by supervisor."},
+            {"aid": alert_id, "me": supervisor_id, "remarks": clean_remarks},
+        )
+        db.execute(
+            text(
+                """
+                INSERT INTO public.notification (volunteer_id, title, detail)
+                VALUES (:vid, :title, :detail)
+                """
+            ),
+            {
+                "vid": alert["volunteer_id"],
+                "title": "Alert closed",
+                "detail": f"Alert {alert['alert_code']} has been closed. Action taken: {clean_remarks[:250]}",
+            },
         )
         db.commit()
-        return {**dict(row), "escalations_created": 1, "summary_message": "Alert resolved and closed."}
+        return {**dict(row), "escalations_created": 1, "summary_message": "Alert closed successfully."}
 
     # Escalation flow (keeps closure_status = 'OPEN' so CHECK constraint is respected)
     esc_type = escalation_type or "INTER_DEPARTMENT"
@@ -881,14 +936,7 @@ def set_alert_status(
                         "remarks": remarks or f"Escalated to {dname} (same district)",
                     })
             else:
-                entries.append({
-                    "stage": stage,
-                    "escalation_type": esc_type,
-                    "supervisor_id": None,
-                    "department_id": did,
-                    "target_admin_id": None,
-                    "remarks": remarks or f"Escalated to {dname} (no active supervisor in district)",
-                })
+                raise ValueError("No supervisor is assigned to this department.")
 
     elif esc_type == "DISTRICT_NODAL":
         stage = "DISTRICT_AUTHORITY"
@@ -970,6 +1018,10 @@ def set_alert_status(
         raise ValueError("Unsupported escalation type.")
 
     new_stage = _pick_higher_stage(alert["current_stage"], stage)
+    next_owner_sup_id = next((e["supervisor_id"] for e in entries if e.get("supervisor_id")), None)
+    next_owner_admin_id = next((e["target_admin_id"] for e in entries if e.get("target_admin_id")), None)
+    if next_owner_sup_id is None and next_owner_admin_id is None:
+        next_owner_sup_id = supervisor_id
     row = db.execute(
         text(
             """
@@ -978,12 +1030,20 @@ def set_alert_status(
                    current_stage = :stage,
                    notified_at = COALESCE(notified_at, CURRENT_TIMESTAMP),
                    department_id = COALESCE(:primary_dept_id, department_id),
+                   current_owner_supervisor_id = :owner_sup_id,
+                   current_owner_admin_id = :owner_admin_id,
                    updated_at = CURRENT_TIMESTAMP
              WHERE alert_id = :aid
             RETURNING alert_id, alert_code, closure_status, current_stage
             """
         ),
-        {"stage": new_stage, "primary_dept_id": primary_dept_id, "aid": alert_id},
+        {
+            "stage": new_stage,
+            "primary_dept_id": primary_dept_id,
+            "owner_sup_id": next_owner_sup_id,
+            "owner_admin_id": next_owner_admin_id,
+            "aid": alert_id,
+        },
     ).mappings().one()
 
     for entry in entries:

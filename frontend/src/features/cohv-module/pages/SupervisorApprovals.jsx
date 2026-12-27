@@ -9,6 +9,7 @@ import { selectSession } from "@/store/authSlice.js";
 import { api, getRequestArgs, useApiQuery } from "@/store/api.js";
 import RecordDetailsModal from "@/components/common/RecordDetailsModal.jsx";
 import AlertEscalateModal from "@/features/cohv-module/Supervisor/components/AlertEscalateModal.jsx";
+import AlertCloseModal from "@/features/cohv-module/Supervisor/components/AlertCloseModal.jsx";
 import VerificationActionModal from "@/features/cohv-module/Supervisor/components/VerificationActionModal.jsx";
 import { formatDateTimeDMY } from "@/lib/dateFormat.js";
 
@@ -255,23 +256,25 @@ export default function SupervisorApprovals() {
     current_owner: al.current_owner || "—",
   })), [alertsQuery.data]);
   const loading = regsQuery.isLoading || alertsQuery.isLoading || verifsQuery.isLoading;
+  const alertsLoading = alertsQuery.isLoading;
   const loadError = regsQuery.error || alertsQuery.error || verifsQuery.error;
   useEffect(() => {
     if (loadError) toast(loadError.message || "Failed to load approval queues");
   }, [loadError, toast]);
   const [escalateAlertModal, setEscalateAlertModal] = useState(null);
+  const [closeAlertModal, setCloseAlertModal] = useState(null);
+  const [alertStatusFilter, setAlertStatusFilter] = useState("OPEN");
   const [verifActionModal, setVerifActionModal] = useState(null);
   const [verifFilter, setVerifFilter] = useState("all");
   const [verifTypeFilter, setVerifTypeFilter] = useState("");
   const queryFilter = searchParams.get("filter");
-  const initialAlertFilter = queryFilter && ["all", "own", "received", "escalated"].includes(queryFilter) ? queryFilter : "all";
-  const [alertFilter, setAlertFilter] = useState(initialAlertFilter);
-
-  useEffect(() => {
-    if (queryFilter && ["all", "own", "received", "escalated"].includes(queryFilter)) {
-      setAlertFilter(queryFilter);
-    }
-  }, [queryFilter]);
+  const alertFilter = queryFilter && ["all", "own", "received", "escalated"].includes(queryFilter) ? queryFilter : "all";
+  const setAlertFilter = useCallback((nextFilter) => {
+    const next = new URLSearchParams(searchParams);
+    if (!nextFilter || nextFilter === "all") next.delete("filter");
+    else next.set("filter", nextFilter);
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [selectedAlertModal, setSelectedAlertModal] = useState(null);
   const [selectedRecordModal, setSelectedRecordModal] = useState(null);
   const seg = initialSeg;
@@ -300,19 +303,31 @@ export default function SupervisorApprovals() {
   const [pageAlerts, setPageAlerts] = useState(1);
   const [pageVerify, setPageVerify] = useState(1);
 
+  const alertStatusCounts = useMemo(() => {
+    const openCount = alerts.filter((a) => a.closure_status !== "CLOSED").length;
+    const closedCount = alerts.filter((a) => a.closure_status === "CLOSED").length;
+    return { open: openCount, closed: closedCount, all: alerts.length };
+  }, [alerts]);
+
+  const statusFilteredAlerts = useMemo(() => {
+    if (alertStatusFilter === "OPEN") return alerts.filter((a) => a.closure_status !== "CLOSED");
+    if (alertStatusFilter === "CLOSED") return alerts.filter((a) => a.closure_status === "CLOSED");
+    return alerts;
+  }, [alerts, alertStatusFilter]);
+
   const alertCounts = useMemo(() => ({
-    all: alerts.length,
-    own: alerts.filter((a) => a.origin_scope !== "RECEIVED").length,
-    received: alerts.filter((a) => a.origin_scope === "RECEIVED").length,
-    escalated: alerts.filter((a) => Boolean(a.escalated_by_me)).length,
-  }), [alerts]);
+    all: statusFilteredAlerts.length,
+    own: statusFilteredAlerts.filter((a) => a.origin_scope !== "RECEIVED").length,
+    received: statusFilteredAlerts.filter((a) => a.origin_scope === "RECEIVED").length,
+    escalated: statusFilteredAlerts.filter((a) => Boolean(a.escalated_by_me)).length,
+  }), [statusFilteredAlerts]);
 
   const filteredAlerts = useMemo(() => {
-    if (alertFilter === "own") return alerts.filter((a) => a.origin_scope !== "RECEIVED");
-    if (alertFilter === "received") return alerts.filter((a) => a.origin_scope === "RECEIVED");
-    if (alertFilter === "escalated") return alerts.filter((a) => Boolean(a.escalated_by_me));
-    return alerts;
-  }, [alerts, alertFilter]);
+    if (alertFilter === "own") return statusFilteredAlerts.filter((a) => a.origin_scope !== "RECEIVED");
+    if (alertFilter === "received") return statusFilteredAlerts.filter((a) => a.origin_scope === "RECEIVED");
+    if (alertFilter === "escalated") return statusFilteredAlerts.filter((a) => Boolean(a.escalated_by_me));
+    return statusFilteredAlerts;
+  }, [statusFilteredAlerts, alertFilter]);
 
   const verifCounts = useMemo(() => ({
     received: verifs.filter((v) => v.origin_scope === "RECEIVED").length,
@@ -838,7 +853,28 @@ export default function SupervisorApprovals() {
               <h2 style={{ fontSize: "1.1rem", fontWeight: "800", color: "#0f172a", margin: "0" }}>
                 Alert escalations
               </h2>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }} role="tablist" aria-label="Filter alerts">
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
+                <select
+                  aria-label="Filter alerts by status"
+                  value={alertStatusFilter}
+                  onChange={(e) => { setAlertStatusFilter(e.target.value); setPageAlerts(1); }}
+                  style={{
+                    height: "30px",
+                    padding: "0 10px",
+                    borderRadius: "999px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#334155",
+                    fontSize: "0.75rem",
+                    fontWeight: "700",
+                    cursor: "pointer",
+                  }}
+                >
+                  <option value="OPEN">Open ({alertStatusCounts.open})</option>
+                  <option value="CLOSED">Closed ({alertStatusCounts.closed})</option>
+                  <option value="ALL">All ({alertStatusCounts.all})</option>
+                </select>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }} role="tablist" aria-label="Filter alerts">
                 {[
                   { key: "received", label: "Received", count: alertCounts.received },
                   { key: "escalated", label: "Escalated by me", count: alertCounts.escalated },
@@ -880,6 +916,7 @@ export default function SupervisorApprovals() {
                     </button>
                   );
                 })}
+                </div>
               </div>
             </div>
             <div style={{ overflowX: "auto" }}>
@@ -922,20 +959,6 @@ export default function SupervisorApprovals() {
                       }}
                     >
                       VOLUNTEER
-                    </th>
-                    <th
-                      style={{
-                        textAlign: "center",
-                        padding: "12px 16px",
-                        fontSize: "0.72rem",
-                        letterSpacing: "0.05em",
-                        textTransform: "uppercase",
-                        color: "#64748b",
-                        fontWeight: "700",
-                        borderBottom: "1px solid #e2e8f0",
-                      }}
-                    >
-                      SEVERITY
                     </th>
                     <th
                       style={{
@@ -1012,17 +1035,39 @@ export default function SupervisorApprovals() {
                   </tr>
                 </thead>
                 <tbody>
-                  {loading ? (
+                  {alertsLoading ? (
                     <tr>
-                      <td colSpan={8} className="empty" style={{ textAlign: "center", padding: "28px" }}>
+                      <td colSpan={7} className="empty" style={{ textAlign: "center", padding: "28px" }}>
                         Loading alerts…
+                      </td>
+                    </tr>
+                  ) : alertsQuery.isError ? (
+                    <tr>
+                      <td colSpan={7} className="empty" style={{ textAlign: "center", padding: "28px" }}>
+                        <div style={{ color: "#be123c", marginBottom: "8px" }}>
+                          {alertsQuery.error?.message || "Failed to load alerts."}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => alertsQuery.refetch()}
+                          style={{
+                            background: "#802b48",
+                            color: "#ffffff",
+                            border: "none",
+                            borderRadius: "8px",
+                            padding: "6px 14px",
+                            fontSize: "0.78rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Retry
+                        </button>
                       </td>
                     </tr>
                   ) : filteredAlerts.length ? (
                     pagedAlerts.map((al) => {
                       const alertKey = al.alert_id || al.alert_code;
-                      const sev = al.severity;
-                      const sevStyle = ALERT_SEVERITY_STYLES[sev] || ALERT_SEVERITY_STYLES.MODERATE;
                       const escBadge =
                         al.latest_escalation_type === "STATE_NODAL"
                           ? { label: "STATE NODAL", bg: "#fff1f2", color: "#be123c", border: "#fecdd3" }
@@ -1067,26 +1112,6 @@ export default function SupervisorApprovals() {
                             <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: "3px" }}>
                               {al.volunteer_code || "—"}
                             </div>
-                          </td>
-
-                          {/* SEVERITY */}
-                          <td style={{ padding: "14px 16px", verticalAlign: "middle", textAlign: "center" }}>
-                            <span
-                              style={{
-                                display: "inline-block",
-                                padding: "2.5px 12px",
-                                borderRadius: "999px",
-                                fontSize: "0.72rem",
-                                fontWeight: "800",
-                                letterSpacing: "0.04em",
-                                textTransform: "uppercase",
-                                background: sevStyle.bg,
-                                color: sevStyle.color,
-                                border: sevStyle.border,
-                              }}
-                            >
-                              {sev}
-                            </span>
                           </td>
 
                           {/* VILLAGE */}
@@ -1135,75 +1160,189 @@ export default function SupervisorApprovals() {
                           {/* ESCALATION STATUS */}
                           <td style={{ padding: "14px 16px", verticalAlign: "middle", textAlign: "center" }}>
                             <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "center" }}>
-                              {al.origin_scope === "RECEIVED" && (
-                                <span
-                                  style={{
-                                    fontSize: "0.66rem",
-                                    fontWeight: "800",
-                                    color: "#1d4ed8",
-                                  }}
-                                >
-                                  RECEIVED{al.escalated_from_department ? ` · ${al.escalated_from_department}` : ""}
-                                </span>
-                              )}
-                              {escBadge ? (
-                                <span
-                                  style={{
-                                    fontSize: "0.66rem",
-                                    fontWeight: "800",
-                                    color: escBadge.color,
-                                  }}
-                                >
-                                  {escBadge.label}
-                                </span>
+                              {al.closure_status === "CLOSED" ? (
+                                <>
+                                  <span
+                                    style={{
+                                      display: "inline-block",
+                                      padding: "2px 9px",
+                                      borderRadius: "999px",
+                                      fontSize: "0.66rem",
+                                      fontWeight: "800",
+                                      background: "#ecfdf5",
+                                      color: "#047857",
+                                      border: "1px solid #a7f3d0",
+                                    }}
+                                  >
+                                    CLOSED
+                                  </span>
+                                  {al.closed_by_name && (
+                                    <span style={{ fontSize: "0.71rem", color: "#64748b" }}>
+                                      By {al.closed_by_name}
+                                    </span>
+                                  )}
+                                </>
                               ) : (
-                                <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>Not escalated</span>
-                              )}
-                              {al.latest_escalation_target && (
-                                <span style={{ fontSize: "0.72rem", color: "#64748b" }}>
-                                  {al.latest_escalation_target}
-                                </span>
+                                <>
+                                  {al.origin_scope === "RECEIVED" && (
+                                    <span
+                                      style={{
+                                        fontSize: "0.66rem",
+                                        fontWeight: "800",
+                                        color: "#1d4ed8",
+                                      }}
+                                    >
+                                      RECEIVED{al.escalated_from_department ? ` · ${al.escalated_from_department}` : ""}
+                                    </span>
+                                  )}
+                                  {escBadge ? (
+                                    <span
+                                      style={{
+                                        fontSize: "0.66rem",
+                                        fontWeight: "800",
+                                        color: escBadge.color,
+                                      }}
+                                    >
+                                      {escBadge.label}
+                                    </span>
+                                  ) : (
+                                    <span style={{ fontSize: "0.78rem", color: "#94a3b8" }}>Not escalated</span>
+                                  )}
+                                  {al.latest_escalation_target && (
+                                    <span style={{ fontSize: "0.72rem", color: "#64748b" }}>
+                                      {al.latest_escalation_target}
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </td>
 
                           {/* ACTIONS */}
-                          <td style={{ padding: "14px 16px", verticalAlign: "middle", textAlign: "center" }}>
-                            <div style={{ display: "flex", gap: "8px", alignItems: "center", justifyContent: "center" }}>
-                              <button
-                                type="button"
-                                onClick={() => setEscalateAlertModal(al)}
-                                style={{
-                                  background: "#802b48",
-                                  color: "#ffffff",
-                                  border: "none",
-                                  borderRadius: "8px",
-                                  padding: "7px 16px",
-                                  fontSize: "0.8125rem",
-                                  fontWeight: "700",
-                                  cursor: "pointer",
-                                  whiteSpace: "nowrap",
-                                  boxShadow: "0 1px 3px rgba(128, 43, 72, 0.25)",
-                                  transition: "background 0.15s ease",
-                                }}
-                                onMouseOver={(e) => (e.currentTarget.style.background = "#6d243d")}
-                                onMouseOut={(e) => (e.currentTarget.style.background = "#802b48")}
-                              >
-                                Escalate
-                              </button>
+                          <td style={{ padding: "14px 16px", verticalAlign: "middle", textAlign: "center", width: "296px" }}>
+                            <div style={{ display: "inline-flex", gap: "8px", alignItems: "center", justifyContent: "center", flexWrap: "nowrap" }}>
+                              {al.closure_status === "CLOSED" ? (
+                                <span
+                                  style={{
+                                    width: "176px",
+                                    height: "34px",
+                                    boxSizing: "border-box",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    padding: "0 12px",
+                                    borderRadius: "8px",
+                                    fontSize: "0.78rem",
+                                    fontWeight: "700",
+                                    background: "#f1f5f9",
+                                    color: "#475569",
+                                    border: "1px solid #e2e8f0",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  Closed
+                                </span>
+                              ) : al.can_act !== false ? (
+                                <div style={{ width: "176px", display: "flex", gap: "8px", alignItems: "center" }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEscalateAlertModal(al)}
+                                    style={{
+                                      flex: 1,
+                                      height: "34px",
+                                      boxSizing: "border-box",
+                                      background: "#802b48",
+                                      color: "#ffffff",
+                                      border: "none",
+                                      borderRadius: "8px",
+                                      padding: "0 10px",
+                                      fontSize: "0.8rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      whiteSpace: "nowrap",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      boxShadow: "0 1px 3px rgba(128, 43, 72, 0.25)",
+                                      transition: "background 0.15s ease",
+                                    }}
+                                    onMouseOver={(e) => (e.currentTarget.style.background = "#6d243d")}
+                                    onMouseOut={(e) => (e.currentTarget.style.background = "#802b48")}
+                                  >
+                                    Escalate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCloseAlertModal(al)}
+                                    style={{
+                                      flex: 1,
+                                      height: "34px",
+                                      boxSizing: "border-box",
+                                      background: "#047857",
+                                      color: "#ffffff",
+                                      border: "none",
+                                      borderRadius: "8px",
+                                      padding: "0 10px",
+                                      fontSize: "0.8rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      whiteSpace: "nowrap",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      transition: "background 0.15s ease",
+                                    }}
+                                    onMouseOver={(e) => (e.currentTarget.style.background = "#065f46")}
+                                    onMouseOut={(e) => (e.currentTarget.style.background = "#047857")}
+                                  >
+                                    Close
+                                  </button>
+                                </div>
+                              ) : (
+                                <span
+                                  title={al.current_owner_admin_id ? "Awaiting District/State Nodal action" : `Currently with ${al.owner_label || "another supervisor"}`}
+                                  style={{
+                                    width: "176px",
+                                    height: "34px",
+                                    boxSizing: "border-box",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    padding: "0 10px",
+                                    borderRadius: "8px",
+                                    fontSize: "0.73rem",
+                                    fontWeight: "600",
+                                    background: "#f8fafc",
+                                    color: "#64748b",
+                                    border: "1px solid #e2e8f0",
+                                  }}
+                                >
+                                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                    {al.current_owner_admin_id
+                                      ? `With ${al.owner_label || "Nodal"}`
+                                      : `With ${al.owner_label || "other dept"}`}
+                                  </span>
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setSelectedAlertModal(al)}
                                 style={{
+                                  width: "80px",
+                                  height: "34px",
+                                  boxSizing: "border-box",
                                   background: "#ffffff",
                                   color: "#0f172a",
                                   border: "1px solid #cbd5e1",
                                   borderRadius: "8px",
-                                  padding: "7px 16px",
-                                  fontSize: "0.8125rem",
+                                  padding: "0 12px",
+                                  fontSize: "0.8rem",
                                   fontWeight: "700",
                                   cursor: "pointer",
                                   whiteSpace: "nowrap",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
                                   transition: "all 0.15s ease",
                                 }}
                                 onMouseOver={(e) => {
@@ -1224,15 +1363,42 @@ export default function SupervisorApprovals() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={8} className="empty" style={{ textAlign: "center", padding: "28px" }}>
-                        No active alerts requiring escalation.
+                      <td colSpan={7} className="empty" style={{ textAlign: "center", padding: "28px" }}>
+                        <div>
+                          {alertFilter === "received"
+                            ? "No escalated alerts received from other departments."
+                            : alertFilter === "escalated"
+                              ? "You haven't escalated any alerts yet."
+                              : alertStatusFilter === "CLOSED"
+                                ? "No closed alerts yet."
+                                : "No open alerts requiring action."}
+                        </div>
+                        {alertFilter !== "all" && statusFilteredAlerts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => { setAlertFilter("all"); setPageAlerts(1); }}
+                            style={{
+                              marginTop: "10px",
+                              background: "#ffffff",
+                              color: "#802b48",
+                              border: "1px solid #802b48",
+                              borderRadius: "8px",
+                              padding: "5px 14px",
+                              fontSize: "0.78rem",
+                              fontWeight: "700",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Show all alerts ({statusFilteredAlerts.length})
+                          </button>
+                        )}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            {!loading && <Pager total={filteredAlerts.length} page={pageAlerts} onChange={setPageAlerts} />}
+            {!alertsLoading && !alertsQuery.isError && <Pager total={filteredAlerts.length} page={pageAlerts} onChange={setPageAlerts} />}
           </section>
 
           {/* 3. Field report verification queue - matching screenshot layout & styles */}
@@ -1753,37 +1919,6 @@ export default function SupervisorApprovals() {
 
                 <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
                   <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
-                    Severity
-                  </div>
-                  <div style={{ marginTop: "4px" }}>
-                    <span
-                      style={{
-                        display: "inline-block",
-                        padding: "2px 10px",
-                        borderRadius: "999px",
-                        fontSize: "0.7rem",
-                        fontWeight: "800",
-                        background: (
-                          ALERT_SEVERITY_STYLES[selectedAlertModal.severity] ||
-                          ALERT_SEVERITY_STYLES.MODERATE
-                        ).bg,
-                        color: (
-                          ALERT_SEVERITY_STYLES[selectedAlertModal.severity] ||
-                          ALERT_SEVERITY_STYLES.MODERATE
-                        ).color,
-                        border: (
-                          ALERT_SEVERITY_STYLES[selectedAlertModal.severity] ||
-                          ALERT_SEVERITY_STYLES.MODERATE
-                        ).border,
-                      }}
-                    >
-                      {selectedAlertModal.severity}
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
-                  <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
                     Workflow Stage
                   </div>
                   <div style={{ fontWeight: "700", color: "#0f172a", marginTop: "2px" }}>
@@ -1794,7 +1929,7 @@ export default function SupervisorApprovals() {
                   </div>
                 </div>
 
-                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px", gridColumn: "1 / -1" }}>
+                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
                   <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
                     Raised At
                   </div>
@@ -1828,6 +1963,41 @@ export default function SupervisorApprovals() {
                   {selectedAlertModal.description || "No observation details recorded."}
                 </div>
               </div>
+
+              {selectedAlertModal.closure_status === "CLOSED" && (
+                <div
+                  style={{
+                    marginBottom: "16px",
+                    fontSize: "0.84rem",
+                    background: "#ecfdf5",
+                    border: "1px solid #a7f3d0",
+                    borderRadius: "10px",
+                    padding: "12px 14px",
+                  }}
+                >
+                  <div
+                    style={{
+                      color: "#047857",
+                      fontSize: "0.7rem",
+                      textTransform: "uppercase",
+                      fontWeight: "800",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    Alert Closed
+                  </div>
+                  <div style={{ fontSize: "0.8rem", color: "#064e3b", marginBottom: "6px" }}>
+                    {[
+                      selectedAlertModal.closed_by_name ? `By ${selectedAlertModal.closed_by_name}` : null,
+                      selectedAlertModal.closed_by_department || null,
+                      selectedAlertModal.closed_at ? formatDateTimeDMY(selectedAlertModal.closed_at) : null,
+                    ].filter(Boolean).join(" · ") || "Closed"}
+                  </div>
+                  <div style={{ color: "#065f46", lineHeight: "1.45" }}>
+                    {selectedAlertModal.closure_remarks || "No closure remarks recorded."}
+                  </div>
+                </div>
+              )}
 
               {selectedAlertModal.action_taken && (
                 <div style={{ marginBottom: "20px", fontSize: "0.84rem" }}>
@@ -1894,6 +2064,23 @@ export default function SupervisorApprovals() {
             onUnauthorized={() => navigate("/")}
             onEscalated={async (res) => {
               toast(res?.message || "Alert escalated.");
+              setEscalateAlertModal(null);
+              dispatch(api.util.invalidateTags(["Alerts", "Summary"]));
+              await alertsQuery.refetch();
+            }}
+          />
+        )}
+
+        {/* Alert Close Modal (Mandatory Action Taken) */}
+        {closeAlertModal && (
+          <AlertCloseModal
+            alert={closeAlertModal}
+            onClose={() => setCloseAlertModal(null)}
+            onUnauthorized={() => navigate("/")}
+            onClosed={async (res) => {
+              toast(res?.message || "Alert closed successfully.");
+              setCloseAlertModal(null);
+              dispatch(api.util.invalidateTags(["Alerts", "Summary"]));
               await alertsQuery.refetch();
             }}
           />

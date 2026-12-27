@@ -73,6 +73,10 @@ export default function AlertEscalateModal({ alert, onClose, onEscalated, onUnau
         setError("Please select a department in the same district.");
         return;
       }
+      if (selectedDept.supervisors.length === 0) {
+        setError("No supervisor is assigned to this department.");
+        return;
+      }
       if (requiresSupervisorPick && !selectedSupervisorId) {
         setError(`Please select a supervisor from ${selectedDept.department_name}.`);
         return;
@@ -112,7 +116,8 @@ export default function AlertEscalateModal({ alert, onClose, onEscalated, onUnau
   const submitDisabled =
     busy ||
     targetsQuery.isLoading ||
-    (tab === "INTER_DEPARTMENT" && (!selectedDept || (requiresSupervisorPick && !selectedSupervisorId)));
+    (tab === "INTER_DEPARTMENT" &&
+      (!selectedDept || selectedDept.supervisors.length === 0 || (requiresSupervisorPick && !selectedSupervisorId)));
 
   const submitLabel =
     tab === "INTER_DEPARTMENT"
@@ -143,11 +148,6 @@ export default function AlertEscalateModal({ alert, onClose, onEscalated, onUnau
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-slate-100 text-slate-700 border border-slate-200">
                 {alert.stage || "SUPERVISOR"}
               </span>
-              {alert.severity && alert.severity !== "—" && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-50 text-amber-800 border border-amber-200">
-                  {alert.severity}
-                </span>
-              )}
             </div>
             <h3 className="text-lg font-extrabold text-slate-900 m-0 mt-1.5 leading-tight">
               Escalate alert
@@ -271,8 +271,8 @@ export default function AlertEscalateModal({ alert, onClose, onEscalated, onUnau
                       })}
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                      No active supervisor found in {selectedDept.department_name} for this district. Escalating will still log it for the department.
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+                      No supervisor is assigned to this department.
                     </div>
                   )}
                 </div>
