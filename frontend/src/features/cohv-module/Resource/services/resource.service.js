@@ -582,7 +582,7 @@ export const resourceService = {
     try {
       localStorage.setItem(RESOURCES_STORAGE_KEY, JSON.stringify(updated));
     } catch {
-      // Local storage is optional
+      return null;
     }
     return updated;
   },
@@ -593,7 +593,7 @@ export const resourceService = {
     try {
       localStorage.setItem(RESOURCES_STORAGE_KEY, JSON.stringify(updated));
     } catch {
-      // Local storage is optional
+      return null;
     }
     return updated;
   },
@@ -616,6 +616,7 @@ export const resourceService = {
   },
 
   async addStory(storyData) {
+    let published = false;
     try {
       const fd = new FormData();
       fd.append("title", storyData.title);
@@ -631,6 +632,7 @@ export const resourceService = {
         (storyData.attachments.documents || []).forEach((f) => fd.append("documents", f));
       }
       await apiAuthPost("/api/success-stories", fd);
+      published = true;
     } catch (e) {
       console.warn("Could not submit story to API, using local storage fallback:", e);
     }
@@ -663,9 +665,9 @@ export const resourceService = {
     try {
       localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(updated));
     } catch {
-      // Local storage is optional
+      return published ? "published" : null;
     }
-    return updated;
+    return published ? "published" : "local";
   },
 
   deleteStory(storyId) {
@@ -684,7 +686,7 @@ export const resourceService = {
     try {
       localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(updated));
     } catch {
-      // Local storage is optional
+      return null;
     }
     return updated;
   },

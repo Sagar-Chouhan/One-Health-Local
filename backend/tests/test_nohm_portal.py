@@ -45,12 +45,14 @@ def db():
                 state_lgd_code INTEGER, district_lgd_code INTEGER, block_lgd_code INTEGER,
                 is_active BOOLEAN, role_id INTEGER''',
             'volunteer_registration': '''volunteer_id INTEGER, volunteer_code TEXT, volunteer_name TEXT,
-                status TEXT, department_id INTEGER, department_name TEXT, profession_id INTEGER,
+                status TEXT, photo_path TEXT, department_id INTEGER, department_name TEXT, profession_id INTEGER,
                 state_lgd_code INTEGER, district_lgd_code INTEGER, block_lgd_code INTEGER,
                 village_lgd_code INTEGER, reg_latitude REAL, reg_longitude REAL, supervisor_id INTEGER''',
+            'record_verification_log': 'entity_type TEXT, entity_id INTEGER, escalation_type TEXT, changed_at TEXT, verification_log_id INTEGER',
+            'alert_escalation_log': 'alert_id INTEGER, escalation_type TEXT, action_at TEXT, escalation_id INTEGER',
             'alert_category_master': 'alert_category_id INTEGER, alert_category_name TEXT',
             'alert': '''alert_id INTEGER, alert_code TEXT, volunteer_id INTEGER, description TEXT,
-                action_taken TEXT, closure_status TEXT, current_stage TEXT, alert_date TEXT,
+                action_taken TEXT, closure_status TEXT, current_stage TEXT, alert_date TEXT, captured_at TEXT,
                 created_at TEXT, event_category TEXT, risk_level TEXT, department_id INTEGER, alert_category_id INTEGER''',
         }
         for table, columns in tables.items():
@@ -99,8 +101,8 @@ def client(db, nohm):
 
 
 def test_national_and_filtered_volunteer_ids(db, nohm):
-    assert repository.volunteer_ids(db, nohm) == [1, 2, 3]
-    assert repository.volunteer_ids(db, nohm.model_copy(update={'state_lgd_code': 10})) == [1, 2]
+    assert repository.volunteer_ids(db, nohm) == [1, 3]
+    assert repository.volunteer_ids(db, nohm.model_copy(update={'state_lgd_code': 10})) == [1]
     with pytest.raises(ValueError):
         repository.volunteer_ids(db, SimpleNamespace(state_lgd_code=None, role_code='STATE_ADMIN'))
 
@@ -108,19 +110,19 @@ def test_national_and_filtered_volunteer_ids(db, nohm):
 def test_summary_changes_from_national_to_selected_state(client):
     national = client.get('/api/nohm/me/summary')
     assert national.status_code == 200
-    assert national.json()['team_total'] == 3
+    assert national.json()['team_total'] == 2
     assert national.json()['supervisor_total'] == 3
-    assert national.json()['total_visits'] == 3
+    assert national.json()['total_visits'] == 2
     selected = client.get('/api/nohm/me/summary?state_lgd_code=10')
-    assert selected.json()['team_total'] == 2
+    assert selected.json()['team_total'] == 1
     assert selected.json()['supervisor_total'] == 1
-    assert selected.json()['total_visits'] == 2
+    assert selected.json()['total_visits'] == 1
     assert selected.headers['cache-control'] == 'private, no-store'
 
 
 def test_summary_date_filter_and_empty_range(client):
     result = client.get('/api/nohm/me/summary?from_date=2026-12-20').json()
-    assert result['team_total'] == 3
+    assert result['team_total'] == 2
     assert result['total_visits'] == 0
     assert client.get('/api/nohm/me/summary?from_date=2026-12-20&to_date=2026-12-19').status_code == 422
 
@@ -150,7 +152,23 @@ def test_volunteer_details_and_supervisor_drilldown_cannot_escape_filter(client)
     assert client.get('/api/nohm/me/volunteers/3').status_code == 200
     assert client.get('/api/nohm/me/volunteers/3?state_lgd_code=10').status_code == 404
     assert client.get('/api/nohm/me/volunteers?state_lgd_code=10&supervisor_id=2').status_code == 404
-    assert client.get('/api/nohm/me/volunteers?status=PENDING').json()['total'] == 1
+    assert client.get('/api/nohm/me/volunteers?status=PENDING').json()['total'] == 0
+    assert client.get('/api/nohm/me/registrations?status=PENDING').json()['total'] == 0
+    registrations = client.get('/api/nohm/me/registrations').json()
+    assert registrations['total'] == 2
+    assert {row['status'] for row in registrations['data']} == {'ACTIVE'}
+
+
+def test_deactivated_volunteer_disappears_from_oversight(db, client):
+    db.execute(text("UPDATE public.volunteer_registration SET status = 'INACTIVE' WHERE volunteer_id = 1"))
+    assert client.get('/api/nohm/me/volunteers/1').status_code == 404
+    for resource in ('volunteers', 'team', 'registrations', 'verifications', 'stories', 'alerts'):
+        response = client.get(f'/api/nohm/me/{resource}?state_lgd_code=10&district_lgd_code=100')
+        assert response.status_code == 200
+        assert response.json()['total'] == 0
+    summary = client.get('/api/nohm/me/summary?state_lgd_code=10').json()
+    assert summary['team_total'] == summary['total_visits'] == 0
+    assert summary['pending_approvals'] == 1
 
 
 def test_state_options_and_invalid_filters(client):
@@ -206,7 +224,7 @@ def test_report_uses_only_authorized_volunteers_and_national_metadata(db, nohm):
     result = service.report(nohm, DistrictPeriod(from_date=date(2026, 12, 1)), 'event')
     assert result['nohm']['state_name'] == 'All states / UTs'
     assert 'supervisor' not in result
-    assert builder.build_scoped_report.call_args.kwargs['ids'] == [1, 2, 3]
+    assert builder.build_scoped_report.call_args.kwargs['ids'] == [1, 3]
     assert builder.build_scoped_report.call_args.kwargs['district_scope'] is None
     filtered = nohm.model_copy(update={'state_lgd_code': 20, 'state_name': 'South'})
     service.report(filtered, DistrictPeriod(), 'event')

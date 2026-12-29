@@ -129,7 +129,7 @@ def get_training_imparted_by_id(
                ti.created_at,
                ti.updated_at
         FROM public.training_imparted ti
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = ti.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = ti.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.training_master tm ON tm.training_id = ti.training_id
         WHERE {where_clause}
         """
@@ -181,6 +181,7 @@ def list_training_imparted(
         f"""
         SELECT COUNT(*)
         FROM public.training_imparted ti
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = ti.volunteer_id AND vr.status = 'ACTIVE'
         WHERE {where_clause}
         """
     )
@@ -206,7 +207,7 @@ def list_training_imparted(
                ti.created_at,
                ti.updated_at
         FROM public.training_imparted ti
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = ti.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = ti.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.training_master tm ON tm.training_id = ti.training_id
         WHERE {where_clause}
         ORDER BY ti.training_date DESC, ti.training_imparted_id DESC
@@ -329,7 +330,7 @@ def get_training_attended_by_id(
                ta.created_at,
                ta.updated_at
         FROM public.training_attended ta
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = ta.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = ta.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.training_master tm ON tm.training_id = ta.training_id
         WHERE {where_clause}
         """
@@ -385,6 +386,7 @@ def list_training_attended(
         f"""
         SELECT COUNT(*)
         FROM public.training_attended ta
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = ta.volunteer_id AND vr.status = 'ACTIVE'
         WHERE {where_clause}
         """
     )
@@ -411,7 +413,7 @@ def list_training_attended(
                ta.created_at,
                ta.updated_at
         FROM public.training_attended ta
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = ta.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = ta.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.training_master tm ON tm.training_id = ta.training_id
         WHERE {where_clause}
         ORDER BY ta.training_date DESC, ta.training_attended_id DESC

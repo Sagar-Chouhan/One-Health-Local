@@ -54,7 +54,7 @@ def create_sample(db: Session, owner_volunteer_id: int, data: SampleSupportCreat
             sample_type.get("applicable_sectors"),
         )
 
-    if data.client_ref:
+    if data.client_ref is not None:
         existing = repository.existing_by_client_ref(
             db, owner_volunteer_id, data.client_ref
         )
@@ -113,6 +113,8 @@ def create_sample(db: Session, owner_volunteer_id: int, data: SampleSupportCreat
         db.rollback()
         if saved_code:
             attachments.delete_files("samples", saved_code)
+        if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "uq_sample_client_ref":
+            raise HTTPException(409, "Record already exists.") from exc
         logger.warning("Sample support constraint failure: %s", exc)
         raise HTTPException(409, "Sample support conflicts with an existing record.") from exc
     except SQLAlchemyError as exc:

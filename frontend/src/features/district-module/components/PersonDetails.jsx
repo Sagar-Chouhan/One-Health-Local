@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { METRICS } from "@/features/cohv-module/Supervisor/service.js";
@@ -17,7 +18,7 @@ export default function PersonDetails({ person, supervisor, onClose }) {
     ["Village", person.village_name], ["Block", person.block_name], ["District", person.district_name], ["State", person.state_name],
   ];
   return <dialog ref={dialog} className="district-dialog" aria-labelledby="district-person-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header><div><h2 id="district-person-title">{supervisor ? person.supervisor_name : person.volunteer_name}</h2><Status value={supervisor ? person.is_active : person.status} /></div><button className="fbtn" onClick={onClose} aria-label="Close details">Close</button></header>
+    <header><div className="flex items-center gap-3">{!supervisor && <VolunteerPhoto url={person.photo_url} large />}<div><h2 id="district-person-title">{supervisor ? person.supervisor_name : person.volunteer_name}</h2><Status value={supervisor ? person.is_active : person.status} /></div></div><button className="fbtn" onClick={onClose} aria-label="Close details">Close</button></header>
     <dl className="district-details">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>
     <h3 className="district-detail-heading">Activity breakdown</h3><div className="district-activity">{METRICS.map((metric) => <div key={metric.k}><strong>{person.activity?.[metric.k] ?? 0}</strong><span>{metric.l}</span></div>)}</div>
     {supervisor && <footer><Link className="district-primary" to={`/district-team?view=volunteers&supervisor_id=${person.supervisor_id}`} onClick={onClose}>View this supervisor’s volunteers</Link></footer>}

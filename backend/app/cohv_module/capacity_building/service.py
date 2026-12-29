@@ -54,7 +54,7 @@ def create_training_imparted(
         )
 
     # Check idempotency via client_ref
-    if data.client_ref:
+    if data.client_ref is not None:
         existing = repository.imparted_existing_by_client_ref(
             db, owner_volunteer_id, data.client_ref
         )
@@ -64,6 +64,7 @@ def create_training_imparted(
             )
             return {
                 "success": True,
+                "duplicate": True,
                 "message": "Training imparted record already submitted.",
                 "data": record,
             }
@@ -101,7 +102,7 @@ def create_training_imparted(
         if saved_code:
             attachments.delete_files("training_imparted", saved_code)
         logger.warning("Training imparted constraint failure: %s", exc)
-        if data.client_ref:
+        if data.client_ref is not None:
             existing = repository.imparted_existing_by_client_ref(
                 db, owner_volunteer_id, data.client_ref
             )
@@ -111,6 +112,7 @@ def create_training_imparted(
                 )
                 return {
                     "success": True,
+                    "duplicate": True,
                     "message": "Training imparted record already submitted.",
                     "data": record,
                 }
@@ -212,7 +214,7 @@ def create_training_attended(
         )
 
     # Check idempotency via client_ref
-    if data.client_ref:
+    if data.client_ref is not None:
         existing = repository.attended_existing_by_client_ref(
             db, owner_volunteer_id, data.client_ref
         )
@@ -222,6 +224,7 @@ def create_training_attended(
             )
             return {
                 "success": True,
+                "duplicate": True,
                 "message": "Training attended record already submitted.",
                 "data": record,
             }
@@ -259,7 +262,7 @@ def create_training_attended(
         if saved_code:
             attachments.delete_files("training_attended", saved_code)
         logger.warning("Training attended constraint failure: %s", exc)
-        if data.client_ref:
+        if data.client_ref is not None:
             existing = repository.attended_existing_by_client_ref(
                 db, owner_volunteer_id, data.client_ref
             )
@@ -269,6 +272,7 @@ def create_training_attended(
                 )
                 return {
                     "success": True,
+                    "duplicate": True,
                     "message": "Training attended record already submitted.",
                     "data": record,
                 }

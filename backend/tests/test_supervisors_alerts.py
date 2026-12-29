@@ -7,15 +7,17 @@ def test_act_on_alert_with_department(monkeypatch):
     from app.cohv_module.supervisors import repository
 
     # Mock set_alert_status in repository
-    def fake_set_alert_status(db, *, supervisor_id, alert_id, action, remarks):
+    def fake_set_alert_status(db, *, supervisor_id, alert_id, action, remarks,
+                              escalation_type, department_ids, department_name, target_supervisor_id):
         assert supervisor_id == 1
         assert alert_id == 10
         assert action == "escalate"
-        assert "Animal Husbandry" in (remarks or "")
+        assert department_name == "Animal Husbandry"
         return {
             "alert_id": 10,
             "alert_code": "ALT-010",
             "closure_status": "ESCALATED",
+            "summary_message": f"Alert escalated to {department_name}.",
         }
 
     monkeypatch.setattr(repository, "set_alert_status", fake_set_alert_status)

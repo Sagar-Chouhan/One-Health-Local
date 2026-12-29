@@ -1,3 +1,4 @@
+from fastapi import Response
 from fastapi import APIRouter, Depends, Path, Request, status
 from sqlalchemy.orm import Session
 
@@ -67,12 +68,16 @@ def sample_support_details(
 @router.post("", response_model=SampleSupportResponse, status_code=status.HTTP_201_CREATED)
 async def create_sample_support(
     request: Request,
+    response: Response,
     volunteer_id: int = Depends(get_current_volunteer_id),
     db: Session = Depends(get_db),
 ):
     data = await parse_multipart_or_json(request, SampleSupportCreate)
     data.volunteer_id = volunteer_id
-    return service.create_sample(db, volunteer_id, data)
+    result = service.create_sample(db, volunteer_id, data)
+    if result.get("duplicate"):
+        response.status_code = status.HTTP_200_OK
+    return result
 
 
 @router.put(

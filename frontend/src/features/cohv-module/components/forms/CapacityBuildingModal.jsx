@@ -1,8 +1,10 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import React, { useState } from "react";
 import { apiAuthPost } from "@/lib/api.js";
 import AttachmentUpload from "@/components/common/AttachmentUpload.jsx";
 
 export default function CapacityBuildingModal({ onClose, onSuccess }) {
+  const toast = useToast();
   const [trainingType, setTrainingType] = useState("imparted"); // 'imparted' or 'attended'
   const [formData, setFormData] = useState({
     training_id: 1,
@@ -45,6 +47,7 @@ export default function CapacityBuildingModal({ onClose, onSuccess }) {
       attachments.documents.forEach((f) => fd.append("documents", f));
 
       const res = await apiAuthPost(endpoint, fd);
+      toast("Capacity building record submitted successfully.", "success");
       onSuccess?.(res);
       onClose();
     } catch (err) {

@@ -72,7 +72,7 @@ def list_referrals(
     direction = "ASC" if query.sort_order == "asc" else "DESC"
     from_sql = """
         FROM public.referral r
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = r.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = r.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = r.village_lgd_code
         JOIN public.referral_facility_master rfm
           ON rfm.referral_facility_id = r.referral_facility_id
@@ -141,7 +141,7 @@ def list_all_referrals(
         text(
             f"""
             SELECT r.referral_id, r.referral_code, r.volunteer_id,
-                   vr.volunteer_name, r.referral_stream,
+                   vr.volunteer_name, '/api/uploads/' || NULLIF(vr.photo_path, '') AS photo_url, r.referral_stream,
                    r.referral_facility_id, rfm.referral_facility_name,
                    r.referral_institution_name,
                    r.village_lgd_code, vh.village_name,
@@ -149,8 +149,8 @@ def list_all_referrals(
                    r.event_date, r.referral_date, r.reason, r.description, r.is_followed_up,
                    r.verification_status, r.created_at
             FROM public.referral r
-            LEFT JOIN public.volunteer_registration vr
-              ON vr.volunteer_id = r.volunteer_id
+            JOIN public.volunteer_registration vr
+              ON vr.volunteer_id = r.volunteer_id AND vr.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy vh
               ON vh.village_lgd_code = r.village_lgd_code
             LEFT JOIN public.referral_facility_master rfm
@@ -204,7 +204,7 @@ def get_referral_by_id(
                r.latitude, r.longitude, r.gps_accuracy_m, r.gps_unavailable_reason,
                r.captured_at, r.verification_status, r.created_at, r.updated_at
         FROM public.referral r
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = r.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = r.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = r.village_lgd_code
         JOIN public.referral_facility_master rfm
           ON rfm.referral_facility_id = r.referral_facility_id
@@ -294,7 +294,7 @@ def validate_volunteer(
     statement = text("""
         SELECT 1
         FROM public.volunteer_registration
-        WHERE volunteer_id = :volunteer_id
+        WHERE volunteer_id = :volunteer_id AND status = 'ACTIVE'
         LIMIT 1
     """)
 
@@ -308,7 +308,7 @@ def validate_volunteer(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
                 "code": "INVALID_VOLUNTEER",
-                "message": "Selected volunteer does not exist.",
+                "message": "Select an active volunteer.",
             },
         )
 
@@ -347,10 +347,49 @@ def validate_village(
         )
 
 
+def _referral_response(db: Session, referral: Referral) -> dict:
+    referral_dict = {
+        c.name: getattr(referral, c.name) for c in referral.__table__.columns
+    }
+    att_list = attachments.get_attachments_for_entity(
+        db, "REFERRAL", referral.referral_id
+    )
+    referral_dict["attachments"] = att_list
+    referral_dict["photos"] = [a for a in att_list if a.get("file_kind") == "IMAGE"]
+    referral_dict["videos"] = [a for a in att_list if a.get("file_kind") == "VIDEO"]
+    referral_dict["documents"] = [a for a in att_list if a.get("file_kind") == "DOCUMENT"]
+    return referral_dict
+
+
+def existing_by_client_ref(db: Session, volunteer_id: int, client_ref: str) -> dict | None:
+    referral = db.execute(
+        select(Referral).where(
+            Referral.volunteer_id == volunteer_id,
+            Referral.client_ref == client_ref,
+        )
+    ).scalar_one_or_none()
+    if referral is None:
+        return None
+    return {**_referral_response(db, referral), "duplicate": True}
+
+
 def create_referral(
     db: Session,
     data: ReferralCreate,
-) -> Referral:
+) -> dict:
+
+    # Resolve the owner before checking for an offline retry.
+    if not data.volunteer_id:
+        first_vol = db.execute(text("SELECT volunteer_id FROM public.volunteer_registration WHERE status = 'ACTIVE' ORDER BY volunteer_id LIMIT 1")).scalar_one_or_none()
+        if first_vol:
+            data.volunteer_id = first_vol
+        else:
+            raise HTTPException(422, "No volunteer found in system.")
+
+    if data.client_ref is not None:
+        existing = existing_by_client_ref(db, data.volunteer_id, data.client_ref)
+        if existing:
+            return existing
 
     # 1. Validate facility ID, stream and active status.
     validate_facility(
@@ -358,14 +397,6 @@ def create_referral(
         facility_id=data.referral_facility_id,
         stream=data.referral_stream,
     )
-
-    # 2. Validate volunteer exists.
-    if not data.volunteer_id:
-        first_vol = db.execute(text("SELECT volunteer_id FROM public.volunteer_registration ORDER BY volunteer_id LIMIT 1")).scalar_one_or_none()
-        if first_vol:
-            data.volunteer_id = first_vol
-        else:
-            raise HTTPException(422, "No volunteer found in system.")
 
     validate_volunteer(
         db=db,
@@ -427,6 +458,7 @@ def create_referral(
     referral = Referral(**payload)
     referral.verification_status = "SUBMITTED"
 
+    saved_code = None
     try:
         db.add(referral)
 
@@ -434,6 +466,7 @@ def create_referral(
         db.refresh(referral)
 
         if ready_files:
+            saved_code = referral.referral_code
             rows = attachments.save_files(
                 "referrals",
                 referral.referral_code,
@@ -464,23 +497,20 @@ def create_referral(
         # Commit transaction.
         db.commit()
 
+        saved_code = None
         # Refresh after commit.
         db.refresh(referral)
-        referral_dict = {
-            c.name: getattr(referral, c.name) for c in referral.__table__.columns
-        }
-        att_list = attachments.get_attachments_for_entity(
-            db, "REFERRAL", referral.referral_id
-        )
-        referral_dict["attachments"] = att_list
-        referral_dict["photos"] = [a for a in att_list if a.get("file_kind") == "IMAGE"]
-        referral_dict["videos"] = [a for a in att_list if a.get("file_kind") == "VIDEO"]
-        referral_dict["documents"] = [a for a in att_list if a.get("file_kind") == "DOCUMENT"]
-        return referral_dict
+        return _referral_response(db, referral)
 
     except IntegrityError as exc:
         db.rollback()
-        attachments.delete_files("referrals", referral.referral_code)
+        if saved_code:
+            attachments.delete_files("referrals", saved_code)
+
+        if data.client_ref is not None:
+            existing = existing_by_client_ref(db, data.volunteer_id, data.client_ref)
+            if existing:
+                return existing
 
         original_error = getattr(exc, "orig", None)
         diagnostic = getattr(original_error, "diag", None)
@@ -506,7 +536,8 @@ def create_referral(
 
     except SQLAlchemyError as exc:
         db.rollback()
-        attachments.delete_files("referrals", referral.referral_code)
+        if saved_code:
+            attachments.delete_files("referrals", saved_code)
 
         logger.exception("Unexpected database error while creating referral")
 
@@ -519,7 +550,8 @@ def create_referral(
         ) from exc
     except Exception:
         db.rollback()
-        attachments.delete_files("referrals", referral.referral_code)
+        if saved_code:
+            attachments.delete_files("referrals", saved_code)
         raise
 
 

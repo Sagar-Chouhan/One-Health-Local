@@ -1,12 +1,14 @@
 import React, { useEffect } from "react";
 import AttachmentViewer from "./AttachmentViewer.jsx";
 import { useApiQuery } from "@/store/api.js";
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { formatDateCell, formatDateDMY } from "@/lib/dateFormat.js";
 
 // Keys we never show as a generic field (internal, shown elsewhere, or replaced
 // by a resolved *_name field). Any key ending in `_id` is also hidden unless
 // whitelisted below, because those are foreign-key ids resolved to names.
 const HIDDEN_KEYS = new Set([
+  "volunteer_photo_url",
   "record_type", "record_id", "record_code", "volunteer_id", "village_lgd_code",
   "gram_panchayat_lgd_code", "block_lgd_code", "district_lgd_code", "state_lgd_code",
   "client_ref", "device_id", "created_at", "updated_at", "verification_status",
@@ -129,6 +131,82 @@ const LONG_FIELDS = new Set([
   "community_benefit", "lessons_learned",
 ]);
 
+export function SubmittedDetails({ detail, loading, error }) {
+  const src = detail || {};
+  // GPS line, if coordinates present
+  const gps =
+    src.latitude != null && src.longitude != null
+      ? `${Number(src.latitude).toFixed(5)}, ${Number(src.longitude).toFixed(5)}` +
+        (src.gps_accuracy_m != null ? ` (±${src.gps_accuracy_m} m)` : "")
+      : null;
+
+  // Build the ordered field list from the resolved detail.
+  let fields = [];
+  if (detail) {
+    const keys = Object.keys(detail).filter((k) => {
+      if (HIDDEN_KEYS.has(k)) return false;
+      if (k.endsWith("_id") && !ID_WHITELIST.has(k)) return false;
+      return !isBlank(detail[k]);
+    });
+    const ordered = [
+      ...ORDER.filter((k) => keys.includes(k)),
+      ...keys.filter((k) => !ORDER.includes(k)).sort(),
+    ];
+    fields = ordered.map((k) => ({ key: k, label: prettify(k), value: formatValue(detail[k]), long: LONG_FIELDS.has(k) }));
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
+        Submitted details
+      </span>
+
+      {loading && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-200" aria-busy="true">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="space-y-2 animate-pulse">
+              <div className="h-2.5 w-20 bg-slate-200 rounded" />
+              <div className="h-4 w-3/4 bg-slate-100 rounded" />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {error && !loading && (
+        <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl p-3.5" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!loading && !error && detail && (
+        fields.length ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 rounded-xl border border-slate-200 bg-white overflow-hidden">
+            {fields.map((f) => (
+              <div
+                key={f.key}
+                className={`px-4 py-3 border-b border-slate-100 ${f.long ? "sm:col-span-2 bg-slate-50/40" : ""}`}
+              >
+                <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">{f.label}</span>
+                <span className={`text-sm text-slate-800 break-words ${f.long ? "whitespace-pre-wrap leading-relaxed" : "font-medium"}`}>
+                  {f.value}
+                </span>
+              </div>
+            ))}
+            {gps && (
+              <div className="px-4 py-3 sm:col-span-2 bg-slate-50/40">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">GPS location</span>
+                <span className="text-sm text-slate-800 font-mono">{gps}</span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500 italic m-0 py-2">No additional fields recorded.</p>
+        )
+      )}
+    </div>
+  );
+}
+
 export default function RecordDetailsModal({ record, onClose }) {
   const query = useApiQuery(`/api/supervisors/me/verifications/${record?.record_type}/${record?.record_id}`, {}, {
     auth: true, skip: !record?.record_type || !record?.record_id,
@@ -168,28 +246,6 @@ export default function RecordDetailsModal({ record, onClose }) {
     record.captured_at || src.captured_at || record.created_at || "—";
   const status = src.verification_status || record.verification_status || "—";
   const attachments = (detail && detail.attachments) || record.attachments || [];
-
-  // GPS line, if coordinates present
-  const gps =
-    src.latitude != null && src.longitude != null
-      ? `${Number(src.latitude).toFixed(5)}, ${Number(src.longitude).toFixed(5)}` +
-        (src.gps_accuracy_m != null ? ` (±${src.gps_accuracy_m} m)` : "")
-      : null;
-
-  // Build the ordered field list from the resolved detail.
-  let fields = [];
-  if (detail) {
-    const keys = Object.keys(detail).filter((k) => {
-      if (HIDDEN_KEYS.has(k)) return false;
-      if (k.endsWith("_id") && !ID_WHITELIST.has(k)) return false;
-      return !isBlank(detail[k]);
-    });
-    const ordered = [
-      ...ORDER.filter((k) => keys.includes(k)),
-      ...keys.filter((k) => !ORDER.includes(k)).sort(),
-    ];
-    fields = ordered.map((k) => ({ key: k, label: prettify(k), value: formatValue(detail[k]), long: LONG_FIELDS.has(k) }));
-  }
 
   const statusLabel = String(status || "—").replace(/_/g, " ");
   const statusBadgeClass =
@@ -247,10 +303,15 @@ export default function RecordDetailsModal({ record, onClose }) {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
             <div className="min-w-0">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">Volunteer</span>
-              <span className="font-semibold text-slate-900 block truncate" title={volunteer}>{volunteer}</span>
-              {src.volunteer_code && (
-                <span className="font-mono text-[10px] text-slate-500 block mt-0.5">{src.volunteer_code}</span>
-              )}
+              <div className="flex items-center gap-2">
+                <VolunteerPhoto url={src.volunteer_photo_url || record.photo_url} />
+                <div className="min-w-0">
+                  <span className="block break-words font-semibold text-slate-900">{volunteer}</span>
+                  {src.volunteer_code && (
+                    <span className="font-mono text-[10px] text-slate-500 block mt-0.5">{src.volunteer_code}</span>
+                  )}
+                </div>
+              </div>
             </div>
             <div className="min-w-0">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">Village / Loc</span>
@@ -266,55 +327,7 @@ export default function RecordDetailsModal({ record, onClose }) {
             </div>
           </div>
 
-          {/* Full volunteer-entered detail */}
-          <div className="space-y-2.5">
-            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
-              Submitted details
-            </span>
-
-            {loading && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-200" aria-busy="true">
-                {Array.from({ length: 6 }).map((_, idx) => (
-                  <div key={idx} className="space-y-2 animate-pulse">
-                    <div className="h-2.5 w-20 bg-slate-200 rounded" />
-                    <div className="h-4 w-3/4 bg-slate-100 rounded" />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {error && !loading && (
-              <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl p-3.5" role="alert">
-                {error}
-              </div>
-            )}
-
-            {!loading && !error && detail && (
-              fields.length ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 rounded-xl border border-slate-200 bg-white overflow-hidden">
-                  {fields.map((f) => (
-                    <div
-                      key={f.key}
-                      className={`px-4 py-3 border-b border-slate-100 ${f.long ? "sm:col-span-2 bg-slate-50/40" : ""}`}
-                    >
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">{f.label}</span>
-                      <span className={`text-sm text-slate-800 break-words ${f.long ? "whitespace-pre-wrap leading-relaxed" : "font-medium"}`}>
-                        {f.value}
-                      </span>
-                    </div>
-                  ))}
-                  {gps && (
-                    <div className="px-4 py-3 sm:col-span-2 bg-slate-50/40">
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">GPS location</span>
-                      <span className="text-sm text-slate-800 font-mono">{gps}</span>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-500 italic m-0 py-2">No additional fields recorded.</p>
-              )
-            )}
-          </div>
+          <SubmittedDetails detail={detail} loading={loading} error={error} />
 
           {/* Attachments Section */}
           <div className="pt-4 border-t border-slate-200">

@@ -3,6 +3,7 @@ import { httpRequest } from '@/lib/http.js';
 import { sessionEnded } from './authSlice.js';
 
 export const API_TAGS = [
+  'AlertNotifications',
   'Profile', 'Summary', 'Team', 'Registrations', 'Alerts', 'Verifications',
   'Referrals', 'Stories', 'Departments', 'Locations', 'Labels', 'Data',
 ];
@@ -13,6 +14,7 @@ export function getRequestArgs(path, params = {}, auth = false) {
 }
 
 export function queryTags(path) {
+  if (path.includes('/alert-notifications')) return ['AlertNotifications'];
   if (path.includes('/verifications')) return ['Verifications'];
   if (path.includes('/registrations')) return ['Registrations'];
   if (path.includes('/alerts')) return ['Alerts'];
@@ -28,8 +30,11 @@ export function queryTags(path) {
 }
 
 function mutationTags(path) {
+  if (path.includes('/alert-notifications')) return ['AlertNotifications'];
   if (path.includes('/auth/') || path.endsWith('/login')) return [];
-  if (path.includes('/registrations/')) return ['Registrations', 'Summary', 'Team'];
+  if (path.includes('/registrations/')) {
+    return ['Registrations', 'Summary', 'Team', 'Alerts', 'AlertNotifications', 'Verifications', 'Referrals', 'Stories', 'Data'];
+  }
   if (path.includes('/alerts/')) return ['Alerts', 'Summary'];
   if (path.includes('/verifications/')) return ['Verifications', 'Summary', 'Team', 'Referrals', 'Stories'];
   return [...new Set([...queryTags(path), 'Summary', 'Team', 'Verifications'])];
@@ -73,5 +78,9 @@ export const api = createApi({
 
 // Hooks and existing services use the same endpoint and cache key.
 export function useApiQuery(path, params, { auth = false, ...options } = {}) {
-  return api.useGetRequestQuery(getRequestArgs(path, params, auth), options);
+  const volunteerData = /\/(team|volunteers|registrations|supervisor-performance|summary|verifications|stories|success-stories|referrals|alerts)(\/|$)/.test(path);
+  return api.useGetRequestQuery(getRequestArgs(path, params, auth), {
+    ...(volunteerData && { refetchOnFocus: true, refetchOnMountOrArgChange: true }),
+    ...options,
+  });
 }

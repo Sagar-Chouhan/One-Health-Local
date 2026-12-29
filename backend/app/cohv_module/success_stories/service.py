@@ -37,7 +37,7 @@ def create_story(
                 422,
                 "department_other is required for the selected department.",
             )
-    if data.client_ref:
+    if data.client_ref is not None:
         existing = repository.existing_by_client_ref(
             db, owner_volunteer_id, data.client_ref
         )
@@ -46,6 +46,7 @@ def create_story(
                 db, owner_volunteer_id, existing["story_id"]
             )
             return {
+                "duplicate": True,
                 "message": "Success story already submitted.",
                 "data": record,
             }
@@ -76,6 +77,8 @@ def create_story(
         db.rollback()
         if saved_code:
             attachments.delete_files("success_stories", saved_code)
+        if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "uq_story_client_ref":
+            raise HTTPException(409, "Record already exists.") from exc
         logger.warning("Success story constraint failure: %s", exc)
         raise HTTPException(
             409, "Success story conflicts with an existing record."

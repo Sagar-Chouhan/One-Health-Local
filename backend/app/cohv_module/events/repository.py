@@ -145,7 +145,7 @@ def list_event_reports_page(
     direction = "ASC" if filters["sort_order"] == "asc" else "DESC"
     from_sql = """
         FROM public.event_report e
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = e.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = e.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = e.village_lgd_code
     """
     total = db.execute(
@@ -264,8 +264,9 @@ def notify(db: Session, volunteer_id: int, title: str, detail: str) -> None:
     db.execute(
         text(
             """
-            INSERT INTO public.notification (volunteer_id, title, detail)
-            VALUES (:volunteer_id, :title, :detail)
+            INSERT INTO public.notification (volunteer_id, supervisor_id, title, detail)
+            SELECT volunteer_id, supervisor_id, :title, :detail
+            FROM public.volunteer_registration WHERE volunteer_id = :volunteer_id
             """
         ),
         {"volunteer_id": volunteer_id, "title": title, "detail": detail},
@@ -317,7 +318,7 @@ def list_all(
                 e.created_at
             FROM public.event_report AS e
             JOIN public.volunteer_registration AS vr
-                ON vr.volunteer_id = e.volunteer_id
+                ON vr.volunteer_id = e.volunteer_id AND vr.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy AS vh
                 ON vh.village_lgd_code = e.village_lgd_code
             LEFT JOIN public.event_type_master AS etm
@@ -369,7 +370,7 @@ def get_by_id(db: Session, event_report_id: int) -> dict[str, Any] | None:
                 e.latitude, e.longitude, e.gps_accuracy_m, e.gps_unavailable_reason,
                 e.captured_at, e.verification_status, e.created_at, e.updated_at
             FROM public.event_report e
-            JOIN public.volunteer_registration vr ON vr.volunteer_id = e.volunteer_id
+            JOIN public.volunteer_registration vr ON vr.volunteer_id = e.volunteer_id AND vr.status = 'ACTIVE'
             JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = e.village_lgd_code
             JOIN public.event_type_master etm ON etm.event_type_id = e.event_type_id
             LEFT JOIN public.population_type_master ptm ON ptm.population_type_id = e.population_type_id

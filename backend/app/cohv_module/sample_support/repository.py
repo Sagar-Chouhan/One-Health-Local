@@ -86,7 +86,7 @@ def get_one(db: Session, volunteer_id: int, sample_id: int) -> dict[str, Any] | 
                    s.verification_status, s.captured_at, s.created_at
             FROM public.sample_support s
             JOIN public.volunteer_registration vr
-              ON vr.volunteer_id = s.volunteer_id
+              ON vr.volunteer_id = s.volunteer_id AND vr.status = 'ACTIVE'
             JOIN public.sample_type_master stm
               ON stm.sample_type_id = s.sample_type_id
             JOIN public.v_village_hierarchy vh
@@ -146,7 +146,7 @@ def list_page(
     direction = "ASC" if filters["sort_order"] == "asc" else "DESC"
     joins = """
         FROM public.sample_support s
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = s.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = s.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.sample_type_master stm ON stm.sample_type_id = s.sample_type_id
         JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = s.village_lgd_code
     """
@@ -180,7 +180,7 @@ def list_all(
 ) -> list[dict[str, Any]]:
     joins = """
         FROM public.sample_support s
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = s.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = s.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.sample_type_master stm ON stm.sample_type_id = s.sample_type_id
         JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = s.village_lgd_code
     """

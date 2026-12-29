@@ -8,18 +8,19 @@ export default function NotFound() {
   const navigate = useNavigate();
   const location = useLocation();
   const sess = useSelector(selectSession);
-  const isSupervisor = !!sess?.token;
+  const mode = sess?.token && ({ supervisor: "supervisor", state: "state", district: "district", super: "nohm" })[sess.role];
+  const home = mode ? `/${mode}-dashboard` : "/";
 
   return (
     <>
-      <ShellTop mode={isSupervisor ? "supervisor" : "login"} active="" />
+      <ShellTop mode={mode || "login"} active="" />
       <main id="main">
         <section className="band">
           <div className="wrap band-slim">
             <div className="band-top">
               <ol className="crumb" aria-label="Breadcrumb">
                 <li>
-                  <Link to={isSupervisor ? "/supervisor-dashboard" : "/"} aria-label="Home">
+                  <Link to={home} aria-label="Home">
                     <Icon name="home" />
                   </Link>
                 </li>
@@ -96,9 +97,9 @@ export default function NotFound() {
                 marginTop: "28px",
               }}
             >
-              {isSupervisor ? (
+              {mode ? (
                 <Link
-                  to="/supervisor-dashboard"
+                  to={home}
                   className="abtn pri"
                   style={{
                     height: "42px",
@@ -148,7 +149,7 @@ export default function NotFound() {
               </button>
             </div>
 
-            {isSupervisor && (
+            {mode === "supervisor" && (
               <div
                 style={{
                   marginTop: "32px",
@@ -174,7 +175,7 @@ export default function NotFound() {
           </div>
         </div>
       </main>
-      <ShellBottom mode={isSupervisor ? "supervisor" : "public"} />
+      <ShellBottom mode={mode || "public"} />
     </>
   );
 }

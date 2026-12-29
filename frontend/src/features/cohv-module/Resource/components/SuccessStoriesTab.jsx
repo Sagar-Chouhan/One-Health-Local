@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState, useMemo } from "react";
 import AttachmentViewer from "@/components/common/AttachmentViewer.jsx";
 
@@ -145,7 +146,7 @@ export default function SuccessStoriesTab({
 
                 <div className="flex justify-between items-center pt-2 mt-2.5 border-t border-[#efe9e5] text-xs text-slate-500">
                   <span className="truncate max-w-[65%]">
-                    Contributed by <b className="text-slate-800 font-semibold">{story.by}</b>
+                    <VolunteerPhoto url={story.photo_url} className="mr-2" />Contributed by <b className="text-slate-800 font-semibold">{story.by}</b>
                   </span>
                   <span className="shrink-0">{story.date}</span>
                 </div>

@@ -755,7 +755,7 @@ def list_my_notifications(
     from sqlalchemy import text as _text
 
     unread = db.execute(
-        _text("SELECT count(*)::int FROM public.notification WHERE volunteer_id = :vid AND NOT is_read"),
+        _text("SELECT count(*)::int FROM public.notification WHERE volunteer_id = :vid AND (supervisor_id IS NULL OR title = 'Alert raised') AND NOT is_read"),
         {"vid": volunteer_id},
     ).scalar_one()
     rows = db.execute(
@@ -763,7 +763,7 @@ def list_my_notifications(
             """
             SELECT notification_id, title, detail, is_read, read_at, created_at
             FROM public.notification
-            WHERE volunteer_id = :vid
+            WHERE volunteer_id = :vid AND (supervisor_id IS NULL OR title = 'Alert raised')
             ORDER BY created_at DESC, notification_id DESC
             LIMIT :limit
             """
@@ -787,7 +787,7 @@ def mark_notification_read(
             """
             UPDATE public.notification
                SET is_read = TRUE, read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
-             WHERE notification_id = :nid AND volunteer_id = :vid
+             WHERE notification_id = :nid AND volunteer_id = :vid AND (supervisor_id IS NULL OR title = 'Alert raised')
             RETURNING notification_id, is_read, read_at
             """
         ),
@@ -812,7 +812,7 @@ def mark_all_notifications_read(
             """
             UPDATE public.notification
                SET is_read = TRUE, read_at = CURRENT_TIMESTAMP
-             WHERE volunteer_id = :vid AND NOT is_read
+             WHERE volunteer_id = :vid AND (supervisor_id IS NULL OR title = 'Alert raised') AND NOT is_read
             """
         ),
         {"vid": volunteer_id},

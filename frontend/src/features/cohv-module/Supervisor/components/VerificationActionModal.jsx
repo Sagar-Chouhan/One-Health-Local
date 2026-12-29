@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useEffect, useState } from "react";
 import { apiAuthPost } from "../../../../lib/api.js";
 import { useApiQuery } from "../../../../store/api.js";
@@ -142,7 +143,7 @@ export default function VerificationActionModal({
               {isEscalate ? "Escalate report" : "Return report for correction"}
             </h3>
             <p className="text-xs text-slate-500 m-0 mt-0.5">
-              Volunteer: {record.volunteer_name || "—"}
+              <VolunteerPhoto url={record.photo_url} className="mr-2" />Volunteer: {record.volunteer_name || "—"}
               {record.village_name ? ` · ${record.village_name}` : ""}
               {isEscalate && targets?.district_name ? `, ${targets.district_name}` : ""}
             </p>

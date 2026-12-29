@@ -18,12 +18,14 @@ def geography_db():
             CREATE TABLE public.volunteer_registration (
                 volunteer_id INTEGER PRIMARY KEY,
                 state_lgd_code INTEGER NOT NULL,
-                district_lgd_code INTEGER NOT NULL
+                district_lgd_code INTEGER NOT NULL,
+                status TEXT NOT NULL
             )
         """))
         connection.execute(text("""
             INSERT INTO public.volunteer_registration VALUES
-                (1, 10, 100), (2, 10, 200), (3, 11, 300)
+                (1, 10, 100, 'ACTIVE'), (2, 10, 200, 'ACTIVE'), (3, 11, 300, 'ACTIVE'),
+                (4, 10, 100, 'INACTIVE'), (5, 10, 100, 'SUSPENDED'), (6, 10, 100, 'REJECTED')
         """))
         with Session(connection) as db:
             yield db

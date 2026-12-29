@@ -1,8 +1,10 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import React, { useState } from "react";
 import { apiAuthPost } from "@/lib/api.js";
 import AttachmentUpload from "@/components/common/AttachmentUpload.jsx";
 
 export default function AwarenessModal({ onClose, onSuccess }) {
+  const toast = useToast();
   const [formData, setFormData] = useState({
     awareness_activity_id: 1,
     activity_date: new Date().toISOString().split("T")[0],
@@ -39,6 +41,7 @@ export default function AwarenessModal({ onClose, onSuccess }) {
       attachments.documents.forEach((f) => fd.append("documents", f));
 
       const res = await apiAuthPost("/api/awareness-activities", fd);
+      toast("Awareness activity submitted successfully.", "success");
       onSuccess?.(res);
       onClose();
     } catch (err) {

@@ -65,6 +65,7 @@ class SupervisorPerformance(BaseModel):
 
 
 class DistrictVolunteer(BaseModel):
+    photo_url: str | None = None
     volunteer_id: int
     volunteer_code: str
     volunteer_name: str
@@ -103,6 +104,7 @@ class SupervisorPage(BaseModel):
 
 
 class DistrictRecord(BaseModel):
+    photo_url: str | None = None
     record_type: str
     record_id: int
     record_code: str

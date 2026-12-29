@@ -243,6 +243,8 @@ function sameValue(original, value) {
   return selections.size === value.length && value.every((item) => selections.has(item));
 }
 
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
+
 export default function MasterRecordDialog({ master, action, working, error, onClose, onSubmit }) {
   const dialog = useRef(null);
   const { mode, record } = action;
@@ -298,6 +300,8 @@ export default function MasterRecordDialog({ master, action, working, error, onC
     >
       <header className="border-b border-slate-200 px-5 py-4 sm:px-7">
         <h3 id="master-record-title" className="text-xl font-bold tracking-tight text-slate-900">
+          {master.name === "volunteer_registration" && record?.photo_path &&
+            <VolunteerPhoto url={`/api/uploads/${record.photo_path}`} className="mr-2" />}
           {actionLabel} {master.label} record
         </h3>
         <p className="mt-1 text-sm font-normal text-slate-500">

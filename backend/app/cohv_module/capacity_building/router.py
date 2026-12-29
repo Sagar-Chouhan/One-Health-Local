@@ -8,6 +8,7 @@ Training master lookups are registered by app.master_module.shared.
 """
 
 from datetime import date
+from fastapi import Response
 from fastapi import APIRouter, Depends, Path, Query, Request, status
 from sqlalchemy.orm import Session
 
@@ -48,15 +49,19 @@ router = APIRouter(
 )
 async def create_training_imparted(
     request: Request,
+    response: Response,
     volunteer_id: int = Depends(get_current_volunteer_id),
     db: Session = Depends(get_db),
 ):
     """Create a training imparted record for the authenticated volunteer."""
     data = await parse_multipart_or_json(request, TrainingImpartedCreate)
     data.volunteer_id = volunteer_id
-    return service.create_training_imparted(
+    result = service.create_training_imparted(
         db=db, owner_volunteer_id=volunteer_id, data=data
     )
+    if result.get("duplicate"):
+        response.status_code = status.HTTP_200_OK
+    return result
 
 
 @router.get(
@@ -167,15 +172,19 @@ async def update_training_imparted_record(
 )
 async def create_training_attended(
     request: Request,
+    response: Response,
     volunteer_id: int = Depends(get_current_volunteer_id),
     db: Session = Depends(get_db),
 ):
     """Create a training attended record for the authenticated volunteer."""
     data = await parse_multipart_or_json(request, TrainingAttendedCreate)
     data.volunteer_id = volunteer_id
-    return service.create_training_attended(
+    result = service.create_training_attended(
         db=db, owner_volunteer_id=volunteer_id, data=data
     )
+    if result.get("duplicate"):
+        response.status_code = status.HTTP_200_OK
+    return result
 
 
 @router.get(

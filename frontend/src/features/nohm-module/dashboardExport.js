@@ -5,9 +5,7 @@ const METRICS = [
   ["awareness", "Awareness"], ["imparted", "Trainings imparted"], ["attended", "Trainings attended"],
 ];
 const SUMMARY_FIELDS = [
-  ["team_total", "Total volunteers"], ["active_count", "Active volunteers"],
-  ["pending_approvals", "Pending COHV approvals"], ["inactive_count", "Inactive volunteers"],
-  ["suspended_count", "Suspended volunteers"], ["rejected_count", "Rejected volunteers"],
+  ["active_count", "Active volunteers"], ["pending_approvals", "Pending COHV approvals"],
   ["supervisor_total", "Supervisors"], ["active_supervisors", "Active supervisors"],
   ["inactive_supervisors", "Inactive supervisors"], ["unassigned_volunteers", "Unassigned volunteers"],
   ["awaiting_verification", "Awaiting verification"], ["total_visits", "Total visits"],

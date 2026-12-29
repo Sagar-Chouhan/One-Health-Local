@@ -1,3 +1,4 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import React, { useState, useEffect } from "react";
 import { apiAuthPost, apiAuthGet, apiGet } from "@/lib/api.js";
 import AttachmentUpload from "@/components/common/AttachmentUpload.jsx";
@@ -10,6 +11,7 @@ const STREAM_OPTIONS = [
 ];
 
 export default function ReferralModal({ onClose, onSuccess }) {
+  const toast = useToast();
   const [formData, setFormData] = useState({
     referral_stream: "HUMAN",
     referral_facility_id: "",
@@ -141,6 +143,7 @@ export default function ReferralModal({ onClose, onSuccess }) {
       attachments.documents.forEach((f) => fd.append("documents", f));
 
       const res = await apiAuthPost("/api/referrals", fd);
+      toast("Referral submitted successfully.", "success");
       onSuccess?.(res);
       onClose();
     } catch (err) {

@@ -27,7 +27,7 @@ export default function ResourceManagerPanel({
     e.preventDefault();
     if (!formData.title.trim()) return;
 
-    onAddResource({
+    const saved = onAddResource({
       title: formData.title.trim(),
       cat: formData.cat,
       desc: formData.desc.trim(),
@@ -40,6 +40,7 @@ export default function ResourceManagerPanel({
       ],
     });
 
+    if (saved === false) return;
     setFormData({
       title: "",
       cat: "training",

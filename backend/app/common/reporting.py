@@ -244,6 +244,7 @@ _DEFS: dict[str, dict[str, Any]] = {
                  "follow_up_status", "follow_up_date", "status"],
         "sql": """
             SELECT r.referral_code AS record_id, v.volunteer_name AS volunteer,
+                   '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    r.referral_stream AS stream, f.referral_facility_name AS facility,
                    h.village_name AS village, ev.event_report_code AS linked_event,
                    r.event_date, r.referral_date, r.reason,
@@ -381,7 +382,8 @@ REPORT_TYPES = list(_DEFS.keys()) + ["monthly_summary"]
 
 
 def _run_module(db: Session, def_: dict[str, Any], ids: list[int],
-                from_date: str | None, to_date: str | None) -> list[list[str]]:
+                from_date: str | None, to_date: str | None, *,
+                photos: dict[str, str] | None = None) -> list[list[str]]:
     params: dict[str, Any] = {"ids": ids}
     date_filter = ""
     if from_date:
@@ -392,8 +394,9 @@ def _run_module(db: Session, def_: dict[str, Any], ids: list[int],
         params["to_date"] = to_date
     sql = def_["sql"].replace("{date_filter}", date_filter)
     rows = db.execute(text(sql), params).mappings().all()
-    keys = def_["keys"]
-    return [[_fmt(r[k]) for k in keys] for r in rows]
+    if photos is not None:
+        photos.update({r["record_id"]: r["photo_url"] for r in rows if r.get("photo_url")})
+    return [[_fmt(r[k]) for k in def_["keys"]] for r in rows]
 
 
 def _monthly_summary(db: Session, ids: list[int],
@@ -508,7 +511,10 @@ def build_scoped_report(db: Session, *, ids: list[int], supervisor: dict[str, An
         return base
 
     def_ = _DEFS[report_type]
-    rows = _run_module(db, def_, ids, from_date, to_date) if ids else []
+    photos = {} if report_type == "referral" else None
+    rows = _run_module(db, def_, ids, from_date, to_date, photos=photos) if ids else []
+    if photos is not None:
+        base["volunteer_photos"] = photos
     base.update({
         "title": def_["title"],
         "prefix": def_["prefix"],

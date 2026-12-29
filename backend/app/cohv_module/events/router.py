@@ -1,5 +1,6 @@
 from typing import Annotated
 
+from fastapi import Response
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Path, Query, Request, status
 from sqlalchemy.orm import Session
 
@@ -90,6 +91,7 @@ def get_event_report_record(
 )
 async def submit_event_report(
     request: Request,
+    response: Response,
     background_tasks: BackgroundTasks,
     volunteer_id: int = Depends(get_current_volunteer_id),
     db: Session = Depends(get_db),
@@ -97,7 +99,10 @@ async def submit_event_report(
     """Submit an event report with its photos, videos and documents. The
     Primary sector is taken from the volunteer's COHV type, not the request."""
     data = await parse_multipart_or_json(request, EventReportForm)
-    return service.create_event_report(db, volunteer_id, data, background_tasks=background_tasks)
+    result = service.create_event_report(db, volunteer_id, data, background_tasks=background_tasks)
+    if result.get("duplicate"):
+        response.status_code = status.HTTP_200_OK
+    return result
 
 
 @router.put(

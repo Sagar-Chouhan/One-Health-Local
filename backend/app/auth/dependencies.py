@@ -1,5 +1,6 @@
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
@@ -60,7 +61,6 @@ def get_current_actor(
 ) -> dict:
     """Validate token credentials for either COHV volunteer or SUPERVISOR."""
     app = request.app if request is not None else None
-    from sqlalchemy import text
 
     if app is not None and get_current_volunteer_id in app.dependency_overrides:
         return {"role": "COHV", "volunteer_id": app.dependency_overrides[get_current_volunteer_id]()}
@@ -77,6 +77,12 @@ def get_current_actor(
     if not claims or "role" not in claims or "sub" not in claims:
         raise unauthorized
 
+    return actor_from_verified_claims(db, claims)
+
+
+def actor_from_verified_claims(db: Session, claims: dict) -> dict:
+    """Recheck account access for a verified session or scoped playback grant."""
+    unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in or session expired.")
     role = claims.get("role")
     try:
         user_id = int(claims["sub"])

@@ -1,3 +1,4 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiPost } from "@/lib/api.js";
@@ -36,6 +37,7 @@ function PinField({ id, label, value, onChange, show, onToggle, placeholder }) {
 }
 
 export default function ResetPassword() {
+  const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const token = params.get("token") || "";
@@ -64,6 +66,7 @@ export default function ResetPassword() {
         new_pin: newPin,
         confirm_pin: confirmPin,
       });
+      toast("PIN reset successfully.", "success");
       setDone(true);
     } catch (reason) {
       setError(reason.detail || reason.message || "Could not reset your PIN. Please try again.");

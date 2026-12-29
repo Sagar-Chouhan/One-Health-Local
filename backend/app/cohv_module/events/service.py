@@ -161,7 +161,7 @@ def create_event_report(
     scope, sector_code = sector_for_volunteer(db, volunteer_id)
 
     # Offline re-send of a record already stored: return it, don't duplicate.
-    if data.client_ref:
+    if data.client_ref is not None:
         existing = repository.existing_by_client_ref(db, volunteer_id, data.client_ref)
         if existing:
             return {
@@ -274,7 +274,7 @@ def create_event_report(
         constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", "") or ""
         logger.warning("Event report constraint failure: %s", constraint)
         if constraint == "uq_event_report_client_ref":
-            raise HTTPException(status.HTTP_409_CONFLICT, "This event report was already submitted.") from exc
+            raise HTTPException(status.HTTP_409_CONFLICT, "Event report already exists.") from exc
         raise _invalid("One or more selected values are invalid.") from exc
 
     except SQLAlchemyError as exc:

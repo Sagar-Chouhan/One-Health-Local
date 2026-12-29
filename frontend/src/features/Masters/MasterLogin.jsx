@@ -1,3 +1,4 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ShellBottom, ShellTop } from "@/shell/Shell.jsx";
@@ -6,6 +7,7 @@ import { signInMaster, storeMasterToken } from "./api.js";
 const inputStyle = "mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm";
 
 export default function MasterLogin() {
+  const toast = useToast();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -18,6 +20,7 @@ export default function MasterLogin() {
     try {
       const result = await signInMaster({ email: form.get("email"), password: form.get("password") });
       storeMasterToken(result.access_token);
+      toast("Signed in successfully.", "success");
       navigate("/super-admin/masters", { replace: true });
     } catch (reason) {
       setError(reason.message || "Sign-in failed.");

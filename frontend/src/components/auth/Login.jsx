@@ -140,6 +140,7 @@ export default function Login() {
         password,
       });
       const target = establishSession(response);
+      toast("Signed in successfully.", "success");
       navigate(target, { replace: true });
     } catch (reason) {
       setBusy(false);
@@ -256,6 +257,12 @@ export default function Login() {
                 )}
               </button>
             </form>
+            <a
+              href="/src/features/Dummy_Api_Dashboard/login-web.html"
+              className="block mt-4 text-center text-sm font-semibold text-[#802b48] hover:underline"
+            >
+              Dashboard
+            </a>
             <p className="text-center text-xs text-slate-500 mt-5">
               Not a registered user?{" "}
               <a

@@ -326,6 +326,7 @@ class ReferralResponse(BaseModel):
 
 
 class ReferralListItem(BaseModel):
+    photo_url: str | None = None
     referral_id: int
     referral_code: str
     volunteer_id: int

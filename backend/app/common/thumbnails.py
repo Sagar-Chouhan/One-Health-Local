@@ -31,30 +31,41 @@ def ensure_thumbnail(attachment_id: int, source_path: Path) -> Path | None:
     except OSError:
         return None
 
-    try:
-        from PIL import Image, ImageOps
-    except ImportError:
-        logger.warning("Pillow is not installed; skipping thumbnail generation.")
-        return None
+    return _resize(source_path, dest, THUMB_MAX_PX)
 
+
+def profile_thumbnail(source: Path) -> Path | None:
+    dest = settings.UPLOAD_DIR.resolve() / THUMB_DIR_NAME / "profiles" / (source.name + ".webp")
+    try:
+        if dest.is_file() and dest.stat().st_mtime_ns >= source.stat().st_mtime_ns:
+            return dest
+    except OSError:
+        return None
+    return _resize(source, dest, 192)
+
+
+def _resize(source_path: Path, dest: Path, size: int) -> Path | None:
     tmp_path: Path | None = None
     try:
+        from PIL import Image, ImageOps
         with Image.open(source_path) as img:
+            # Downsample JPEGs during decoding before rotating the smaller image.
+            img.thumbnail((size, size), Image.Resampling.LANCZOS)
             img = ImageOps.exif_transpose(img)
             if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
                 img = img.convert("RGBA")
             elif img.mode != "RGB":
                 img = img.convert("RGB")
-            img.thumbnail((THUMB_MAX_PX, THUMB_MAX_PX), Image.Resampling.LANCZOS)
+
 
             dest.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = dest.with_name(f".{dest.stem}.{uuid4().hex}.tmp")
-            img.save(tmp_path, format="WEBP", quality=THUMB_QUALITY, method=4)
+            img.save(tmp_path, format="WEBP", quality=THUMB_QUALITY, method=2)
             os.replace(tmp_path, dest)
             tmp_path = None
         return dest
     except Exception as exc:
-        logger.warning("Could not generate thumbnail for attachment %s: %s", attachment_id, exc)
+        logger.warning("Could not generate thumbnail for file %s: %s", source_path.name, exc)
         return None
     finally:
         if tmp_path is not None:

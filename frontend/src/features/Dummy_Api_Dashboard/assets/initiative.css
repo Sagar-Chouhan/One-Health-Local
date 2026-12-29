@@ -1,0 +1,43 @@
+.initiative{background:#f7f3f0;padding-bottom:3rem;--accent:var(--rose-deep)}
+.initiative .human{--accent:var(--human)}
+.initiative .animal{--accent:var(--animal)}
+.initiative .env{--accent:var(--env)}
+.initiative .mission{background:#fce9dd;border-bottom:1px solid #f5d3be}
+.initiative .mission .wrap,.initiative .directory,#sectors,#departments header{display:flex;align-items:center}
+.initiative .mission .wrap{padding-block:1.6rem;gap:1.6rem}
+.initiative .mission img{width:100px;flex:none}
+.initiative small{font-size:.75rem;letter-spacing:.06em;font-weight:750;color:var(--accent)}
+.initiative h1{font-size:1.85rem;margin:.2rem 0}
+.initiative p{margin:0;line-height:1.55;max-width:85ch}
+.initiative .directory{justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-top:1.6rem}
+.initiative h2{font-size:1.3rem}
+#sectors{gap:.5rem;flex-wrap:wrap}
+#sectors button{cursor:pointer;border:1px solid var(--line);background:white;padding:.5rem .85rem;border-radius:7px;font-size:.85rem;font-weight:600}
+#sectors button:is(:hover,[aria-pressed=true]){color:white;background:var(--accent);border-color:var(--accent)}
+#result{font-size:.875rem;margin:.6rem 0 1rem;color:var(--ink-600)}
+#departments,.example ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+#departments article,.initiative .example{background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#departments article{display:flex;flex-direction:column;font-size:.9rem}
+#departments header{padding:.85rem 1.2rem;background:var(--accent);color:white;font-weight:700;gap:.65rem}
+#departments .brief{padding:1.2rem;flex:1}
+#departments h3{font-size:1.08rem;line-height:1.35;color:inherit}
+#departments details{margin-top:.6rem;border-top:1px solid var(--line);padding-top:.6rem}
+#departments summary{cursor:pointer;font-weight:650;color:var(--ink)}
+#departments [lang=hi]{font-size:.85rem;color:var(--ink-600)}
+#departments h4{margin:.9rem 0 .2rem;color:var(--ink)}
+#departments .project{background:color-mix(in srgb,var(--accent) 6%,white);padding:1rem 1.2rem}
+#departments .project h4{margin-top:.2rem;font-size:1rem}
+.initiative .example{margin-top:1.5rem;padding:1.4rem}
+.initiative .example ol{grid-template-columns:repeat(4,minmax(0,1fr));margin:1.1rem 0 0;padding:0;list-style:none;counter-reset:step}
+.initiative .example li{font-size:.875rem;line-height:1.55;counter-increment:step}
+.initiative .example b{display:block;font-size:.95rem;margin-bottom:.45rem}
+.initiative .example b::before{content:counter(step);display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--ink);color:white;margin-right:.45rem}
+@media(max-width:1000px){
+  #departments,.initiative .example ol{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+  #departments,.initiative .example ol{grid-template-columns:1fr}
+  .initiative .mission .wrap{align-items:flex-start;flex-direction:column;gap:.6rem}
+  .initiative .mission img{width:64px}
+  #sectors button{flex:1 1 42%;align-self:stretch}
+}

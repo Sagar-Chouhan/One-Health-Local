@@ -1,5 +1,6 @@
 """Existing startup database compatibility checks."""
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
@@ -317,4 +318,15 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning("Could not execute db compatibility startup checks: %s", exc)
     
+    migration = Path(__file__).resolve().parents[2] / "db/migrations/2026_12_27_supervisor_submissions.sql"
+    with engine.begin() as conn:
+        if not conn.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM pg_trigger
+                           WHERE tgrelid = 'public.event_report'::regclass
+                             AND tgname = 'supervisor_submission_insert')
+               AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+                           AND table_name = 'notification' AND column_name = 'supervisor_cleared_at')
+               AND to_regclass('public.supervisor_submission') IS NULL
+        """)):
+            conn.execute(text(migration.read_text(encoding="utf-8")))
     yield

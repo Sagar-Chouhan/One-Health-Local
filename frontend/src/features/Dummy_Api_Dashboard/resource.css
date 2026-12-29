@@ -1,0 +1,9 @@
+@import "../../index.css";
+@import "./assets/portal.css";
+
+#main {
+  background: #f7f3f0;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+  min-height: 75vh;
+}
+#main [role="tablist"] { border-radius: 1.5rem; }

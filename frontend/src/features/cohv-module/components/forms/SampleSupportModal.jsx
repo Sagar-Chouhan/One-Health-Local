@@ -1,8 +1,10 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import React, { useState, useEffect } from "react";
 import { apiGet, apiAuthPost } from "@/lib/api.js";
 import AttachmentUpload from "@/components/common/AttachmentUpload.jsx";
 
 export default function SampleSupportModal({ onClose, onSuccess }) {
+  const toast = useToast();
   const [sampleTypes, setSampleTypes] = useState([]);
   const [formData, setFormData] = useState({
     sample_type_id: 1,
@@ -57,6 +59,7 @@ export default function SampleSupportModal({ onClose, onSuccess }) {
       attachments.documents.forEach((f) => fd.append("documents", f));
 
       const res = await apiAuthPost("/api/sample-support", fd);
+      toast("Sample support record submitted successfully.", "success");
       onSuccess?.(res);
       onClose();
     } catch (err) {

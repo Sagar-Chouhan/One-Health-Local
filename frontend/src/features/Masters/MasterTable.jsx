@@ -1,3 +1,5 @@
+import { useToast } from "@/shell/ToastContext.jsx";
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { useEffect, useState } from "react";
 import { masterRequest, mutateMaster } from "./api.js";
 import { buttonStyle, dangerStyle, inputStyle, label, primaryStyle } from "./fields.js";
@@ -38,6 +40,7 @@ function recordValue(record, column) {
 }
 
 export default function MasterTable({ master, onAccessError, onCatalogChange }) {
+  const toast = useToast();
   const [controls, setControls] = useState({ q: "", filters: [], page: 1, pageSize: 25 });
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -120,7 +123,7 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
         await mutateMaster(master.name, { method: "PATCH", key, body: { changes: values, expected_updated_at: updatedAt } });
       }
       setAction(null);
-      setNotice({ create: "Master record created.", delete: "Master record deleted.", edit: "Master record saved." }[mode]);
+      toast({ create: "Record created successfully.", delete: "Record deleted successfully.", edit: "Record saved successfully." }[mode], "success");
       if (master.name === "role_master" || (master.name === "sector_master" && mode !== "edit")) await onCatalogChange();
       reload();
     } catch (error) {
@@ -202,6 +205,7 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
                 <tr key={item[master.key]} className="border-t border-slate-100 bg-white text-slate-800 even:bg-slate-50 hover:bg-[#fbf4f7]">
                   {master.columns.map((column) => (
                     <td key={column} className={`px-3 py-2 break-words ${column === master.key ? "whitespace-nowrap tabular-nums text-slate-600" : ""}`}>
+                      {column === "volunteer_name" && item.photo_path && <VolunteerPhoto url={`/api/uploads/${item.photo_path}`} className="mr-2" />}
                       {column === "is_active" ? <StatusValue active={item[column]} /> : column === "status" ? <VolunteerStatus status={item[column]} /> : recordValue(item, column)}
                     </td>
                   ))}

@@ -55,12 +55,16 @@ export default function MastersPage() {
     setLogoutError("");
     try {
       await masterRequest("/session/logout", { method: "POST" });
-      signIn();
     } catch (error) {
-      if (!handleAccessError(error)) setLogoutError(error.message);
+      if (error.status !== 401 && error.status !== 403) {
+        setLogoutError(error.message);
+        return;
+      }
     } finally {
       setSigningOut(false);
     }
+    storeMasterToken(null);
+    navigate("/", { replace: true });
   }
 
   function refreshCatalog() {

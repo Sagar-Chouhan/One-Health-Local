@@ -2,10 +2,12 @@ import React, { Suspense, lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 
 // Route-based code splitting with React.lazy
+const NotificationsPage = lazy(() => import("@/pages/NotificationsPage.jsx"));
 const Login = lazy(() => import("@/components/auth/Login.jsx"));
 const ForgotPassword = lazy(() => import("@/components/auth/ForgotPassword.jsx"));
 const ResetPassword = lazy(() => import("@/components/auth/ResetPassword.jsx"));
-const CohvRoutes = lazy(() => import("@/features/cohv-module/index.js"));
+import cohvRoutes from "@/features/cohv-module/index.js";
+const NotFound = lazy(() => import("@/pages/NotFound.jsx"));
 const MasterLogin = lazy(() => import("@/features/Masters/MasterLogin.jsx"));
 const MastersPage = lazy(() => import("@/features/Masters/MastersPage.jsx"));
 const DistrictRoutes = lazy(() => import("@/features/district-module/DistrictRoutes.jsx"));
@@ -50,6 +52,7 @@ export default function AppRoutes() {
           <Route path="/district-approvals" element={<DistrictApprovals />} />
           <Route path="/district-reports" element={<DistrictReports />} />
           <Route path="/district-resources" element={<DistrictResources />} />
+          <Route path="/district-notifications" element={<NotificationsPage mode="district" />} />
         </Route>
         <Route element={<StateRoutes />}>
           <Route path="/state-dashboard" element={<StateDashboard />} />
@@ -57,6 +60,7 @@ export default function AppRoutes() {
           <Route path="/state-approvals" element={<StateApprovals />} />
           <Route path="/state-reports" element={<StateReports />} />
           <Route path="/state-resources" element={<StateResources />} />
+          <Route path="/state-notifications" element={<NotificationsPage mode="state" />} />
         </Route>
         <Route element={<NohmRoutes />}>
           <Route path="/nohm-dashboard" element={<StateDashboard />} />
@@ -65,7 +69,8 @@ export default function AppRoutes() {
           <Route path="/nohm-reports" element={<StateReports />} />
           <Route path="/nohm-resources" element={<StateResources />} />
         </Route>
-        <Route path="/*" element={<CohvRoutes />} />
+        {cohvRoutes}
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>
   );

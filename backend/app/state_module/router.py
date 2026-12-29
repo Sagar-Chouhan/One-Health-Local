@@ -21,6 +21,19 @@ CurrentState = Annotated[StateProfile, Depends(get_current_state)]
 Service = Annotated[StateService, Depends(get_state_service)]
 
 
+@router.get('/me/alert-notifications')
+def alert_notifications(account: CurrentState, service: Service, preview: bool = False):
+    return service.alert_notifications(account, preview=preview)
+
+
+@router.post('/me/alert-notifications/{escalation_id}/clear')
+def clear_alert_notification(account: CurrentState, service: Service, escalation_id: int, report: bool = False):
+    service.clear_alert_notification(account, escalation_id, report)
+    return {'ok': True}
+
+
+
+
 def get_period(from_date: date | None = None, to_date: date | None = None) -> DistrictPeriod:
     if from_date and to_date and from_date > to_date:
         raise HTTPException(422, 'From date cannot be after To date.')

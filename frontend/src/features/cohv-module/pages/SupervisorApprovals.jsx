@@ -1,11 +1,15 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
+import AlertDetailsModal from "../Supervisor/components/AlertDetailsModal.jsx";
+import RegistrationDetails from "../Supervisor/components/RegistrationDetails.jsx";
+import Pagination from "@/components/common/Pagination.jsx";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "@/lib/icons.jsx";
 import { ShellTop, ShellBottom } from "@/shell/Shell.jsx";
 import { useToast } from "@/shell/ToastContext.jsx";
-import { apiAuthPost } from "@/lib/api.js";
 import { useDispatch, useSelector } from "react-redux";
 import { selectSession } from "@/store/authSlice.js";
+import { apiAuthPost } from "@/lib/api.js";
 import { api, getRequestArgs, useApiQuery } from "@/store/api.js";
 import RecordDetailsModal from "@/components/common/RecordDetailsModal.jsx";
 import AlertEscalateModal from "@/features/cohv-module/Supervisor/components/AlertEscalateModal.jsx";
@@ -158,75 +162,6 @@ function Tag({ status }) {
 
 const PAGE_SIZE = 10;
 
-// Lightweight client-side pager rendered under a table.
-function Pager({ total, page, pageSize = PAGE_SIZE, onChange }) {
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  if (total <= pageSize) return null;
-  const from = (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, total);
-
-  // Compact window of page numbers around the current page.
-  const nums = [];
-  const push = (n) => { if (!nums.includes(n) && n >= 1 && n <= pageCount) nums.push(n); };
-  push(1); push(2);
-  for (let n = page - 1; n <= page + 1; n += 1) push(n);
-  push(pageCount - 1); push(pageCount);
-  nums.sort((a, b) => a - b);
-
-  const btn = (active, disabled) => ({
-    minWidth: "34px",
-    height: "34px",
-    padding: "0 10px",
-    borderRadius: "8px",
-    border: active ? "1px solid #a04d68" : "1px solid #e2e8f0",
-    background: active ? "#a04d68" : "#ffffff",
-    color: active ? "#ffffff" : disabled ? "#cbd5e1" : "#334155",
-    fontSize: "0.8rem",
-    fontWeight: "700",
-    cursor: disabled ? "not-allowed" : "pointer",
-  });
-
-  const items = [];
-  let prev = 0;
-  for (const n of nums) {
-    if (n - prev > 1) items.push(<span key={`g${n}`} style={{ color: "#94a3b8", padding: "0 2px" }}>…</span>);
-    items.push(
-      <button key={n} type="button" style={btn(n === page, false)} onClick={() => onChange(n)} aria-current={n === page ? "page" : undefined}>
-        {n}
-      </button>
-    );
-    prev = n;
-  }
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: "10px",
-        marginTop: "14px",
-        paddingTop: "14px",
-        borderTop: "1px solid #f1f5f9",
-      }}
-    >
-      <span style={{ fontSize: "0.78rem", color: "#64748b", fontWeight: "500" }}>
-        Showing <b>{from}</b>–<b>{to}</b> of <b>{total}</b>
-      </span>
-      <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-        <button type="button" style={btn(false, page <= 1)} disabled={page <= 1} onClick={() => onChange(page - 1)}>
-          ‹ Prev
-        </button>
-        {items}
-        <button type="button" style={btn(false, page >= pageCount)} disabled={page >= pageCount} onClick={() => onChange(page + 1)}>
-          Next ›
-        </button>
-      </div>
-    </div>
-  );
-}
-
 const EMPTY_ROWS = [];
 
 export default function SupervisorApprovals() {
@@ -242,7 +177,7 @@ export default function SupervisorApprovals() {
   const alertsQuery = useApiQuery("/api/supervisors/me/alerts", {}, { auth: true });
   const verifsQuery = useApiQuery("/api/supervisors/me/verifications", {}, { auth: true });
   const departmentsQuery = useApiQuery("/api/departments", {}, { refetchOnMountOrArgChange: true });
-  const regs = regsQuery.data || EMPTY_ROWS;
+  const regs = useMemo(() => (regsQuery.data || EMPTY_ROWS).filter(row => row.status === "ACTIVE"), [regsQuery.data]);
   const verifs = verifsQuery.data || EMPTY_ROWS;
   const departments = departmentsQuery.data || EMPTY_ROWS;
   const alerts = useMemo(() => (alertsQuery.data || EMPTY_ROWS).map((al) => ({
@@ -276,27 +211,10 @@ export default function SupervisorApprovals() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
   const [selectedAlertModal, setSelectedAlertModal] = useState(null);
+  const [registration, setRegistration] = useState(null);
   const [selectedRecordModal, setSelectedRecordModal] = useState(null);
   const seg = initialSeg;
 
-  useEffect(() => {
-    if (seg !== "alerts" || alertFilter !== "received") return;
-    apiAuthPost("/api/supervisors/me/alerts/mark-seen", {})
-      .then((res) => {
-        if ((res?.marked_seen || 0) > 0) {
-          dispatch(
-            api.util.updateQueryData(
-              "getRequest",
-              getRequestArgs("/api/supervisors/me/summary", {}, true),
-              (draft) => {
-                if (draft) draft.unseen_received_alerts = 0;
-              }
-            )
-          );
-        }
-      })
-      .catch(() => {});
-  }, [seg, alertFilter, dispatch]);
   const [busyId, setBusyId] = useState(null);
   const [busyVerifId, setBusyVerifId] = useState(null);
   const [pageRegs, setPageRegs] = useState(1);
@@ -366,11 +284,6 @@ export default function SupervisorApprovals() {
     });
   }, [verifs, verifFilter, verifTypeFilter]);
 
-  useEffect(() => {
-    if (seg !== "verify" || verifFilter !== "received") return;
-    apiAuthPost("/api/supervisors/me/verifications/mark-seen", {}).catch(() => {});
-  }, [seg, verifFilter]);
-
   // Keep the current page in range as the underlying lists change.
   useEffect(() => {
     setPageRegs((p) => Math.min(Math.max(1, p), Math.max(1, Math.ceil(regs.length / PAGE_SIZE))));
@@ -405,10 +318,12 @@ export default function SupervisorApprovals() {
     try {
       const res = await apiAuthPost(`/api/supervisors/me/registrations/${vid}/action`, { action });
       dispatch(api.util.updateQueryData("getRequest", getRequestArgs("/api/supervisors/me/registrations", {}, true), (rows) => {
-        const row = rows.find((r) => r.volunteer_id === vid);
-        if (row) row.status = res.status;
+        const index = rows.findIndex((r) => r.volunteer_id === vid);
+        if (index < 0) return;
+        if (res.status === "ACTIVE") rows[index].status = res.status;
+        else rows.splice(index, 1);
       }));
-      toast(res.message || "Volunteer status updated.");
+      toast(res.message || "Volunteer status updated.", "success");
     } catch (e) {
       if (e.status === 401) {
         navigate("/");
@@ -429,7 +344,7 @@ export default function SupervisorApprovals() {
         department: targetDepartment,
         remarks: targetDepartment ? `Escalated to ${targetDepartment}` : undefined,
       });
-      toast(res.message || (targetDepartment ? `Alert escalated to ${targetDepartment}. Notification sent.` : "Alert updated."));
+      toast(res.message || (targetDepartment ? `Alert escalated to ${targetDepartment}. Notification sent.` : "Alert updated."), "success");
     } catch (e) {
       if (e.status === 401) {
         navigate("/");
@@ -441,14 +356,14 @@ export default function SupervisorApprovals() {
     }
   }, [navigate, toast]);
 
-  // State change handler for report verifications with client-side & server-side validation
-  const handleStateChange = useCallback(async (record, nextState) => {
+  // Status change handler for report verifications with client-side & server-side validation
+  const handleStatusChange = useCallback(async (record, nextState) => {
     // 1. Client-side validation: must select valid option
     if (!nextState) return;
 
     // 2. Client-side validation: prevent re-selecting identical state
     if (nextState === record.verification_status) {
-      toast(`Record is already in '${formatStatusLabel(record.verification_status)}' state.`);
+      toast(`Record is already in '${formatStatusLabel(record.verification_status)}' status.`);
       return;
     }
 
@@ -484,20 +399,20 @@ export default function SupervisorApprovals() {
         const row = rows.find((v) => v.record_type === record.record_type && v.record_id === record.record_id);
         if (row) row.verification_status = res.verification_status;
       }));
-      toast(res.message || `Record status changed to ${validOption.label}.`);
+      toast(res.message || `Record status changed to ${validOption.label}.`, "success");
     } catch (err) {
       // Rollback on server error / validation failure
       optimisticPatch.undo();
       if (err.status === 401) navigate("/");
       else {
-        toast(err.message || "Failed to update record state.");
+        toast(err.message || "Failed to update record status.");
       }
     } finally {
       setBusyVerifId(null);
     }
   }, [dispatch, navigate, toast]);
 
-  const cntRegs = useMemo(() => regs.filter((r) => r.status === "PENDING").length, [regs]);
+  const cntRegs = regs.length;
   const cntAlerts = useMemo(() => alerts.filter((a) => a.closure_status === "OPEN").length, [alerts]);
   // Dynamic pending count matching screenshot (SUBMITTED + UNDER_REVIEW)
   const cntVerify = useMemo(
@@ -733,7 +648,7 @@ export default function SupervisorApprovals() {
           >
             <div style={{ marginBottom: "16px" }}>
               <h2 style={{ fontSize: "1.1rem", fontWeight: "800", color: "#0f172a", margin: "0" }}>
-                COHV registration approval &amp; account status
+                Active COHV volunteers
               </h2>
             </div>
             <div style={{ overflowX: "auto" }}>
@@ -759,7 +674,7 @@ export default function SupervisorApprovals() {
                       <tr key={a.volunteer_id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                         <td data-label="Volunteer">
                           <span className="who">
-                            <span className="who-i">{initials(a.volunteer_name)}</span>
+                            <VolunteerPhoto url={a.photo_url} fallback={<span className="who-i">{initials(a.volunteer_name)}</span>} />
                             <span>
                               <b>{a.volunteer_name}</b>
                               <small className="rid">{a.volunteer_code}</small>
@@ -773,24 +688,8 @@ export default function SupervisorApprovals() {
                         </td>
                         <td data-label="Actions">
                           <span className="acts">
-                            {a.status === "PENDING" && (
-                              <>
-                                <button
-                                  className="abtn pri"
-                                  disabled={busyId === a.volunteer_id}
-                                  onClick={() => act(a.volunteer_id, "approve")}
-                                >
-                                  Approve &amp; activate
-                                </button>
-                                <button
-                                  className="abtn"
-                                  disabled={busyId === a.volunteer_id}
-                                  onClick={() => act(a.volunteer_id, "reject")}
-                                >
-                                  Reject
-                                </button>
-                              </>
-                            )}
+                            <button type="button" className="abtn" aria-label={`View ${a.volunteer_name}`}
+                              onClick={() => setRegistration(a)}>View</button>
                             {a.status === "ACTIVE" && (
                               <>
                                 <button
@@ -809,15 +708,6 @@ export default function SupervisorApprovals() {
                                 </button>
                               </>
                             )}
-                            {["SUSPENDED", "REJECTED", "INACTIVE"].includes(a.status) && (
-                              <button
-                                className="abtn"
-                                disabled={busyId === a.volunteer_id}
-                                onClick={() => act(a.volunteer_id, "reinstate")}
-                              >
-                                Reinstate
-                              </button>
-                            )}
                           </span>
                         </td>
                       </tr>
@@ -825,14 +715,14 @@ export default function SupervisorApprovals() {
                   ) : (
                     <tr>
                       <td colSpan={5} className="empty" style={{ textAlign: "center", padding: "28px" }}>
-                        No volunteers in your team yet.
+                        No active volunteers in your team.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            {!loading && <Pager total={regs.length} page={pageRegs} onChange={setPageRegs} />}
+            {!loading && <Pagination pageSize={PAGE_SIZE} total={regs.length} page={pageRegs} onChange={setPageRegs} />}
           </section>
 
           {/* 2. Alert escalations queue - matching screenshot layout & UI */}
@@ -1106,12 +996,10 @@ export default function SupervisorApprovals() {
 
                           {/* VOLUNTEER */}
                           <td style={{ padding: "14px 16px", verticalAlign: "middle", textAlign: "center" }}>
-                            <div style={{ fontWeight: "700", color: "#0f172a", fontSize: "0.88rem" }}>
-                              {al.volunteer_name || "—"}
-                            </div>
-                            <div style={{ fontSize: "0.76rem", color: "#64748b", marginTop: "3px" }}>
-                              {al.volunteer_code || "—"}
-                            </div>
+                            <span className="inline-flex max-w-full items-center gap-2 text-left">
+                              <VolunteerPhoto url={al.photo_url} />
+                              <span className="min-w-0 break-words"><b>{al.volunteer_name || "—"}</b><small className="block text-slate-500">{al.volunteer_code}</small></span>
+                            </span>
                           </td>
 
                           {/* VILLAGE */}
@@ -1398,7 +1286,7 @@ export default function SupervisorApprovals() {
                 </tbody>
               </table>
             </div>
-            {!alertsLoading && !alertsQuery.isError && <Pager total={filteredAlerts.length} page={pageAlerts} onChange={setPageAlerts} />}
+            {!alertsLoading && !alertsQuery.isError && <Pagination pageSize={PAGE_SIZE} total={filteredAlerts.length} page={pageAlerts} onChange={setPageAlerts} />}
           </section>
 
           {/* 3. Field report verification queue - matching screenshot layout & styles */}
@@ -1632,7 +1520,7 @@ export default function SupervisorApprovals() {
                         borderRadius: "0 8px 0 0",
                       }}
                     >
-                      SET STATE
+                      SET STATUS
                     </th>
                   </tr>
                 </thead>
@@ -1676,8 +1564,9 @@ export default function SupervisorApprovals() {
 
                           {/* VOLUNTEER */}
                           <td style={{ padding: "10px 9px", verticalAlign: "middle", minWidth: "120px" }}>
-                            <span style={{ fontWeight: "700", color: "#0f172a", fontSize: "0.85rem" }}>
-                              {v.volunteer_name || "—"}
+                            <span className="inline-flex max-w-full items-center gap-2 text-left">
+                              <VolunteerPhoto url={v.photo_url} />
+                              <span className="min-w-0 break-words"><b>{v.volunteer_name || "—"}</b></span>
                             </span>
                           </td>
 
@@ -1763,15 +1652,15 @@ export default function SupervisorApprovals() {
                             </button>
                           </td>
 
-                          {/* SET STATE DROPDOWN */}
+                          {/* SET STATUS DROPDOWN */}
                           <td style={{ padding: "10px 9px", verticalAlign: "middle" }}>
                             <div style={{ position: "relative", display: "inline-block" }}>
                               <select
                                 className="select"
                                 value=""
-                                disabled={isBusy}
-                                onChange={(e) => handleStateChange(v, e.target.value)}
-                                aria-label={`Change state for ${v.record_code}`}
+                                disabled={busyVerifId !== null}
+                                onChange={(e) => handleStatusChange(v, e.target.value)}
+                                aria-label={`Change status for ${v.record_code}`}
                                 style={{
                                   height: "34px",
                                   padding: "0 6px 0 10px",
@@ -1813,239 +1702,13 @@ export default function SupervisorApprovals() {
                 </tbody>
               </table>
             </div>
-            {!loading && <Pager total={filteredVerifs.length} page={pageVerify} onChange={setPageVerify} />}
+            {!loading && <Pagination pageSize={PAGE_SIZE} total={filteredVerifs.length} page={pageVerify} onChange={setPageVerify} />}
           </section>
         </div>
 
-        {/* Alert Details Modal */}
+        {registration && <RegistrationDetails volunteer={registration} onClose={() => setRegistration(null)} />}
         {selectedAlertModal && (
-          <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 999,
-              background: "rgba(15, 23, 42, 0.65)",
-              backdropFilter: "blur(4px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "20px",
-            }}
-            onClick={() => setSelectedAlertModal(null)}
-          >
-            <div
-              style={{
-                background: "#ffffff",
-                borderRadius: "16px",
-                padding: "24px",
-                width: "min(560px, 100%)",
-                boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: "16px",
-                  paddingBottom: "12px",
-                  borderBottom: "1px solid #e2e8f0",
-                }}
-              >
-                <div>
-                  <h3 style={{ fontSize: "1.1rem", fontWeight: "800", color: "#0f172a", margin: 0 }}>
-                    {selectedAlertModal.alert_name}
-                  </h3>
-                  <div
-                    style={{
-                      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-                      fontSize: "0.78rem",
-                      color: "#64748b",
-                      marginTop: "3px",
-                    }}
-                  >
-                    {selectedAlertModal.alert_code}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAlertModal(null)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    fontSize: "1.25rem",
-                    cursor: "pointer",
-                    color: "#64748b",
-                    padding: "4px",
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: "10px",
-                  marginBottom: "16px",
-                  fontSize: "0.84rem",
-                }}
-              >
-                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
-                  <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
-                    Volunteer
-                  </div>
-                  <div style={{ fontWeight: "700", color: "#0f172a", marginTop: "2px" }}>
-                    {selectedAlertModal.volunteer_name}
-                  </div>
-                  <div style={{ color: "#64748b", fontSize: "0.75rem" }}>
-                    {selectedAlertModal.volunteer_code}
-                  </div>
-                </div>
-
-                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
-                  <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
-                    Location
-                  </div>
-                  <div style={{ fontWeight: "700", color: "#0f172a", marginTop: "2px" }}>
-                    {selectedAlertModal.village_name || "—"}
-                  </div>
-                  <div style={{ color: "#64748b", fontSize: "0.75rem" }}>
-                    {[selectedAlertModal.block_name, selectedAlertModal.district_name].filter(Boolean).join(" · ") || ""}
-                  </div>
-                </div>
-
-                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
-                  <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
-                    Workflow Stage
-                  </div>
-                  <div style={{ fontWeight: "700", color: "#0f172a", marginTop: "2px" }}>
-                    {selectedAlertModal.stage}
-                  </div>
-                  <div style={{ color: "#64748b", fontSize: "0.75rem" }}>
-                    {selectedAlertModal.current_owner}
-                  </div>
-                </div>
-
-                <div style={{ background: "#f8fafc", padding: "10px 12px", borderRadius: "8px" }}>
-                  <div style={{ color: "#64748b", fontSize: "0.7rem", textTransform: "uppercase", fontWeight: "700" }}>
-                    Raised At
-                  </div>
-                  <div style={{ fontWeight: "700", color: "#0f172a", marginTop: "2px" }}>
-                    {formatDateTimeDMY(selectedAlertModal.captured_at || selectedAlertModal.created_at)}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ marginBottom: "16px", fontSize: "0.84rem" }}>
-                <div
-                  style={{
-                    color: "#64748b",
-                    fontSize: "0.7rem",
-                    textTransform: "uppercase",
-                    fontWeight: "700",
-                    marginBottom: "4px",
-                  }}
-                >
-                  Observation &amp; Notes
-                </div>
-                <div
-                  style={{
-                    background: "#f8fafc",
-                    padding: "12px",
-                    borderRadius: "8px",
-                    color: "#1e293b",
-                    lineHeight: "1.45",
-                  }}
-                >
-                  {selectedAlertModal.description || "No observation details recorded."}
-                </div>
-              </div>
-
-              {selectedAlertModal.closure_status === "CLOSED" && (
-                <div
-                  style={{
-                    marginBottom: "16px",
-                    fontSize: "0.84rem",
-                    background: "#ecfdf5",
-                    border: "1px solid #a7f3d0",
-                    borderRadius: "10px",
-                    padding: "12px 14px",
-                  }}
-                >
-                  <div
-                    style={{
-                      color: "#047857",
-                      fontSize: "0.7rem",
-                      textTransform: "uppercase",
-                      fontWeight: "800",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Alert Closed
-                  </div>
-                  <div style={{ fontSize: "0.8rem", color: "#064e3b", marginBottom: "6px" }}>
-                    {[
-                      selectedAlertModal.closed_by_name ? `By ${selectedAlertModal.closed_by_name}` : null,
-                      selectedAlertModal.closed_by_department || null,
-                      selectedAlertModal.closed_at ? formatDateTimeDMY(selectedAlertModal.closed_at) : null,
-                    ].filter(Boolean).join(" · ") || "Closed"}
-                  </div>
-                  <div style={{ color: "#065f46", lineHeight: "1.45" }}>
-                    {selectedAlertModal.closure_remarks || "No closure remarks recorded."}
-                  </div>
-                </div>
-              )}
-
-              {selectedAlertModal.action_taken && (
-                <div style={{ marginBottom: "20px", fontSize: "0.84rem" }}>
-                  <div
-                    style={{
-                      color: "#64748b",
-                      fontSize: "0.7rem",
-                      textTransform: "uppercase",
-                      fontWeight: "700",
-                      marginBottom: "4px",
-                    }}
-                  >
-                    Action Taken on Ground
-                  </div>
-                  <div
-                    style={{
-                      background: "#f8fafc",
-                      padding: "12px",
-                      borderRadius: "8px",
-                      color: "#1e293b",
-                      lineHeight: "1.45",
-                    }}
-                  >
-                    {selectedAlertModal.action_taken}
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAlertModal(null)}
-                  style={{
-                    background: "#0f172a",
-                    color: "#ffffff",
-                    border: "none",
-                    borderRadius: "8px",
-                    padding: "8px 20px",
-                    fontSize: "0.84rem",
-                    fontWeight: "700",
-                    cursor: "pointer",
-                  }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
+          <AlertDetailsModal alert={selectedAlertModal} onClose={() => setSelectedAlertModal(null)} />
         )}
 
         {/* Record Details & Attachments Modal */}
@@ -2063,7 +1726,7 @@ export default function SupervisorApprovals() {
             onClose={() => setEscalateAlertModal(null)}
             onUnauthorized={() => navigate("/")}
             onEscalated={async (res) => {
-              toast(res?.message || "Alert escalated.");
+              toast(res?.message || "Alert escalated.", "success");
               setEscalateAlertModal(null);
               dispatch(api.util.invalidateTags(["Alerts", "Summary"]));
               await alertsQuery.refetch();
@@ -2078,7 +1741,7 @@ export default function SupervisorApprovals() {
             onClose={() => setCloseAlertModal(null)}
             onUnauthorized={() => navigate("/")}
             onClosed={async (res) => {
-              toast(res?.message || "Alert closed successfully.");
+              toast(res?.message || "Alert closed successfully.", "success");
               setCloseAlertModal(null);
               dispatch(api.util.invalidateTags(["Alerts", "Summary"]));
               await alertsQuery.refetch();
@@ -2094,7 +1757,7 @@ export default function SupervisorApprovals() {
             onClose={() => setVerifActionModal(null)}
             onUnauthorized={() => navigate("/")}
             onCompleted={async (res) => {
-              toast(res?.message || "Report status updated.");
+              toast(res?.message || "Report status updated.", "success");
               setVerifActionModal(null);
               await verifsQuery.refetch();
             }}

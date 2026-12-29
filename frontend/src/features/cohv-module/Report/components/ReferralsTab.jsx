@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState } from "react";
 import RecordDetailsModal from "@/components/common/RecordDetailsModal.jsx";
 
@@ -33,7 +34,7 @@ export default function ReferralsTab({ referrals, onMarkDone }) {
                     <tr key={r.id || r.referral_code}>
                       <td className="rep-cell-code">{r.referral_code}</td>
                       <td className="rep-cell-vol">
-                        <b>{r.volunteer_name}</b>
+                        <VolunteerPhoto url={r.photo_url} className="mr-2" /><b>{r.volunteer_name}</b>
                       </td>
                       <td className="rep-cell-stream">{r.stream}</td>
                       <td className="rep-cell-facility">{r.facility}</td>

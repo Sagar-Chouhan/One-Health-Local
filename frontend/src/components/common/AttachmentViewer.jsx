@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiUrl } from "@/lib/http.js";
 import { getSession } from "@/lib/session.js";
 
 function formatSize(bytes) {
@@ -58,8 +59,16 @@ function cacheSet(cache, max, key, blob) {
 async function fetchAttachmentBlob(url, { signal, onProgress } = {}) {
   const token = getAuthToken();
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
-  const response = await fetch(url, { headers, signal });
-  if (!response.ok) throw new Error("Could not access attachment.");
+  const response = await fetch(url, { headers, signal, cache: "no-cache" });
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    const reason = {
+      401: "Please sign in again.",
+      403: "Access denied.",
+      404: detail === "Attachment file could not be found on storage." ? "File missing on server." : "Attachment not found.",
+    }[response.status] || "Attachment request failed.";
+    throw Object.assign(new Error(reason), { status: response.status });
+  }
 
   const total = Number(response.headers.get("content-length")) || 0;
   if (!onProgress || !total || !response.body?.getReader) {
@@ -77,6 +86,26 @@ async function fetchAttachmentBlob(url, { signal, onProgress } = {}) {
     onProgress(Math.min(100, Math.round((loaded / total) * 100)));
   }
   return new Blob(chunks, { type: response.headers.get("content-type") || "application/octet-stream" });
+}
+
+async function loadPhoto(att, options) {
+  for (const size of ["thumb", "orig"]) {
+    try {
+      const url = apiUrl(attachmentUrl(att, size));
+      const blob = await fetchAttachmentBlob(url, options);
+      const probe = new Image();
+      const src = URL.createObjectURL(blob);
+      try {
+        probe.src = src;
+        await probe.decode();
+      } finally {
+        URL.revokeObjectURL(src);
+      }
+      return blob;
+    } catch (error) {
+      if (options.signal.aborted || [401, 403].includes(error.status) || size === "orig") throw error;
+    }
+  }
 }
 
 function LazyPhotoCard({
@@ -150,7 +179,7 @@ function LazyPhotoCard({
             </svg>
             {!compact && (
               <>
-                <span className="text-[10px] font-semibold text-slate-500">Unavailable</span>
+                <span className="text-[10px] font-semibold text-slate-500">{failed}</span>
                 {requireTeamAccess && (
                   <button
                     type="button"
@@ -264,12 +293,16 @@ export default function AttachmentViewer({
     };
   }, [photoIdsKey, requireTeamAccess]);
 
-  const loadThumbnail = useCallback((att) => {
+  const loadThumbnail = useCallback((att, retry = false) => {
     if (!requireTeamAccess) return;
     const id = att.attachment_id;
     const token = getAuthToken();
     syncCacheOwner(token);
 
+    if (retry && thumbCache.has(id)) {
+      URL.revokeObjectURL(thumbCache.get(id));
+      thumbCache.delete(id);
+    }
     const cached = cacheGet(thumbCache, id);
     if (cached) {
       setThumbUrls((current) => (current[id] === cached ? current : { ...current, [id]: cached }));
@@ -294,7 +327,7 @@ export default function AttachmentViewer({
     });
     setProgressById((current) => ({ ...current, [id]: 0 }));
 
-    fetchAttachmentBlob(attachmentUrl(att, "thumb"), {
+    loadPhoto(att, {
       signal: controller.signal,
       onProgress: (pct) => {
         if (!controller.signal.aborted) {
@@ -308,9 +341,11 @@ export default function AttachmentViewer({
         setThumbUrls((current) => ({ ...current, [id]: url }));
         setProgressById((current) => ({ ...current, [id]: 100 }));
       })
-      .catch(() => {
+      .catch((error) => {
         if (!controller.signal.aborted) {
-          setFailedIds((current) => ({ ...current, [id]: true }));
+          const reason = error.status ? `${error.message} (${error.status})`
+            : error.name === "EncodingError" ? "Invalid image file." : "Photo request failed.";
+          setFailedIds((current) => ({ ...current, [id]: reason }));
         }
       })
       .finally(() => {
@@ -344,7 +379,7 @@ export default function AttachmentViewer({
     setFullLoading(true);
     const controller = new AbortController();
 
-    fetchAttachmentBlob(attachmentUrl(selectedImage, "orig"), {
+    fetchAttachmentBlob(apiUrl(attachmentUrl(selectedImage, "orig")), {
       signal: controller.signal,
       onProgress: (pct) => {
         if (!controller.signal.aborted) setFullProgress(pct);
@@ -370,20 +405,23 @@ export default function AttachmentViewer({
     setVideoError(false);
     if (!requireTeamAccess || !selectedVideo) return;
     const controller = new AbortController();
-    let url;
-    fetchAttachmentBlob(attachmentUrl(selectedVideo, "orig"), { signal: controller.signal })
-      .then((blob) => {
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setVideoUrl({ attachmentId: selectedVideo.attachment_id, url });
+    const endpoint = attachmentUrl(selectedVideo);
+    fetch(endpoint + "/playback", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${getAuthToken()}` },
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Playback unavailable");
+        const { path } = await response.json();
+        if (!controller.signal.aborted) {
+          setVideoUrl({ attachmentId: selectedVideo.attachment_id, url: path });
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setVideoError(true);
       });
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
+    return () => controller.abort();
   }, [selectedVideo, requireTeamAccess]);
 
   useEffect(() => {
@@ -412,6 +450,7 @@ export default function AttachmentViewer({
   }
 
   const getThumbUrl = (att) => {
+    if (!requireTeamAccess && att.attachment_id) return attachmentUrl(att, "thumb");
     if (!requireTeamAccess) return att.url || att.file_url || attachmentUrl(att, "orig");
     return thumbUrls[att.attachment_id];
   };
@@ -475,7 +514,7 @@ export default function AttachmentViewer({
           <svg className="w-4 h-4 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M5.07 19h13.86a2 2 0 001.73-3L13.73 4a2 2 0 00-3.46 0L3.34 16a2 2 0 001.73 3z" />
           </svg>
-          <span>Some attachment files could not be loaded from storage.</span>
+          <span>Some photos could not be displayed. Check the message under each photo.</span>
         </div>
       )}
 
@@ -489,13 +528,13 @@ export default function AttachmentViewer({
               compact={compact}
               requireTeamAccess={requireTeamAccess}
               mediaUrl={getThumbUrl(att)}
-              failed={Boolean(failedIds[att.attachment_id])}
+              failed={failedIds[att.attachment_id]}
               progress={progressById[att.attachment_id] || 0}
               onVisible={loadThumbnail}
-              onRetry={loadThumbnail}
+              onRetry={(photo) => loadThumbnail(photo, true)}
               onOpen={setSelectedImage}
               onImageError={(failedAtt) =>
-                setFailedIds((current) => ({ ...current, [failedAtt.attachment_id]: true }))
+                setFailedIds((current) => ({ ...current, [failedAtt.attachment_id]: "Image could not be displayed." }))
               }
             />
           ))}
@@ -651,6 +690,8 @@ export default function AttachmentViewer({
                 <video
                   controls
                   autoPlay
+                  playsInline
+                  onError={() => setVideoError(true)}
                   className="w-full max-h-[75vh] rounded"
                   src={getVideoSrc(selectedVideo)}
                 >

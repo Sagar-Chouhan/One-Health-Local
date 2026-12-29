@@ -104,6 +104,9 @@ def _field(column):
     }
 
 
+_VOLUNTEER_LIST_STATUSES = ("ACTIVE", "INACTIVE")
+
+
 def get_catalog(db, selected=None):
     catalog = []
     masters = MASTERS
@@ -124,6 +127,11 @@ def get_catalog(db, selected=None):
         )
         update_fields = _ordered_fields((*form_editable, *spec.edit_only_fields))
         create_fields = _ordered_fields((*form_editable, *spec.create_fields))
+        filters = [_form_field(table.c[key], reference_fields) for key in spec.filters]
+        if name == VOLUNTEER_MASTER:
+            for field in filters:
+                if field["name"] == "status":
+                    field["choices"] = _VOLUNTEER_LIST_STATUSES
         catalog.append({
             "name": name,
             "label": spec.label,
@@ -138,7 +146,7 @@ def get_catalog(db, selected=None):
                 _form_field_by_name(name, table, key, reference_fields, creating=True)
                 for key in create_fields
             ],
-            "filters": [_form_field(table.c[key], reference_fields) for key in spec.filters],
+            "filters": filters,
         })
     return catalog
 
@@ -228,6 +236,8 @@ def _form_field(column, reference_fields, *, creating=False):
 def list_records(db, name, query, filters, page, page_size):
     spec, table = _master(db, name)
     conditions = []
+    if name == VOLUNTEER_MASTER:
+        conditions.append(table.c.status.in_(_VOLUNTEER_LIST_STATUSES))
     if query:
         columns = dict.fromkeys((spec.key, *spec.editable, *spec.filters, *spec.columns))
         searches = [cast(table.c[key], Text).icontains(query, autoescape=True) for key in columns]

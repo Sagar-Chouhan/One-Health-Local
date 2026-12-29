@@ -11,6 +11,7 @@ export function normalizeReferrals(response) {
     id: row.referral_id || row.referral_code,
     referral_id: row.referral_id,
     referral_code: row.referral_code,
+    photo_url: row.photo_url,
     volunteer_name: row.volunteer_name || '—',
     stream: streams[row.referral_stream] || row.referral_stream || '—',
     facility: row.referral_facility_name || '—',

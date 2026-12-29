@@ -1,3 +1,4 @@
+import Pagination from "@/components/common/Pagination.jsx";
 import React, { useState, useMemo } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { ShellTop, ShellBottom } from "@/shell/Shell.jsx";
@@ -46,30 +47,40 @@ export default function ResourcePage({ district = false, state = false, nohm = f
     ...(nohm && account?.state_lgd_code ? { state_lgd_code: account.state_lgd_code } : {}),
     ...(nohm && account?.district_lgd_code ? { district_lgd_code: account.district_lgd_code } : {}),
   } : {}, { auth: scopedPortal, skip: activeTab !== "stories" });
-  const stories = useMemo(() => [...(scopedPortal ? [] : localStories), ...normalizeStories(storiesQuery.data)], [scopedPortal, localStories, storiesQuery.data]);
+  const team = useApiQuery("/api/supervisors/me/team", {}, {
+    auth: true, skip: scopedPortal || session?.role !== "supervisor" || activeTab !== "stories",
+  });
+  const stories = useMemo(() => {
+    const photos = new Map((team.currentData || []).map(person => [person.volunteer_id, person.photo_url]));
+    return [...(scopedPortal ? [] : localStories), ...normalizeStories(storiesQuery.data, photos)];
+  }, [scopedPortal, localStories, storiesQuery.data, team.currentData]);
 
   const handleAddResource = (newResource) => {
     const updated = resourceService.addMaterial(newResource);
+    if (!updated) { toast("Could not save changes on this device."); return false; }
     setMaterials(updated);
-    toast(`Added resource: "${newResource.title}"`);
+    toast(`Added resource: "${newResource.title}"`, "success");
   };
 
   const handleDeleteResource = (id) => {
     const updated = resourceService.deleteMaterial(id);
+    if (!updated) { toast("Could not save changes on this device."); return false; }
     setMaterials(updated);
-    toast("Resource removed successfully");
+    toast("Resource removed successfully", "success");
   };
 
   const handleAddStory = async (newStory) => {
-    await resourceService.addStory(newStory);
+    const result = await resourceService.addStory(newStory);
+    if (!result) { toast("Could not save the story. Please try again."); return false; }
     setLocalStories(readStoredStories());
-    toast(`Success story published: "${newStory.title}"`);
+    if (result === "local") { toast("Saved on this device only. Publishing failed."); return; }
+    toast(`Success story published: "${newStory.title}"`, "success");
   };
 
   const handleDeleteStory = async (storyId) => {
-    resourceService.deleteStory(storyId);
+    if (!resourceService.deleteStory(storyId)) { toast("Could not remove this story."); return; }
     setLocalStories(readStoredStories());
-    toast("Success story deleted");
+    toast("Success story deleted", "success");
   };
 
   return (
@@ -133,7 +144,10 @@ export default function ResourcePage({ district = false, state = false, nohm = f
               onDeleteStory={handleDeleteStory}
               session={session}
             />}
-            {scopedPortal && storiesQuery.data?.total > 12 && <div className="district-pagination"><button className="fbtn" disabled={storyPage <= 1 || storiesQuery.isFetching} onClick={() => setSearchParams({ tab: "stories", page: String(storyPage - 1) })}>Previous</button><span>Page {storyPage} of {Math.ceil(storiesQuery.data.total / 12)}</span><button className="fbtn" disabled={storyPage * 12 >= storiesQuery.data.total || storiesQuery.isFetching} onClick={() => setSearchParams({ tab: "stories", page: String(storyPage + 1) })}>Next</button></div>}
+            {scopedPortal && storiesQuery.data?.total > 12 && (
+              <Pagination page={storyPage} pageSize={12} total={storiesQuery.data.total} disabled={storiesQuery.isFetching}
+                onChange={page => setSearchParams({ tab: "stories", page: String(page) })} />
+            )}
             </>
           )}
         </div>

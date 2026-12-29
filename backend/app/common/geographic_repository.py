@@ -4,6 +4,83 @@ from datetime import date
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
+
+def alert_notifications(db: Session, recipient_id: int, kind: str, *, scope=None, preview=False):
+    if kind == "INTER_DEPARTMENT":
+        volunteers = _SCOPE + " AND v.supervisor_id = :recipient"
+        params = {}
+    else:
+        volunteers = _scope_sql(scope)
+        params = scope_params(scope)
+    column = "supervisor_id" if kind == "INTER_DEPARTMENT" else "target_admin_id"
+    report_column = "target_supervisor_id" if kind == "INTER_DEPARTMENT" else "target_admin_id"
+    codes = " ".join(
+        f"WHEN '{table.upper()}' THEN (SELECT r.{code} FROM public.{table} r "
+        f"JOIN ({_SCOPE}) owner_v ON owner_v.volunteer_id = r.volunteer_id WHERE r.{pk} = l.entity_id)"
+        for table, (_, pk, code, _) in RECORDS.items()
+    )
+    submissions = "WHERE n.supervisor_id IS NULL OR n.title = 'Alert raised'"
+    if kind == "INTER_DEPARTMENT":
+        submissions = """
+        WHERE n.supervisor_id IS NULL
+        UNION ALL
+        SELECT 'submission', n.notification_id, v.volunteer_code,
+               CASE WHEN n.title = 'Alert raised' THEN 'Event Report submitted with alert' ELSE n.title END,
+               n.detail, n.created_at, NULL, v.volunteer_id, v.volunteer_name, d.district_name, NULL
+        FROM public.notification n
+        JOIN public.volunteer_registration v ON v.volunteer_id = n.volunteer_id AND v.status = 'ACTIVE'
+        LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
+        WHERE n.supervisor_id = :recipient AND n.supervisor_cleared_at IS NULL
+        """
+    return db.execute(text(f"""
+        WITH inbox AS (
+        SELECT 'alert' AS source, l.escalation_id, a.alert_code AS record_code,
+               a.event_category AS title, l.remarks, l.action_at, s.supervisor_name,
+               NULL::bigint AS volunteer_id, NULL::text AS volunteer_name,
+               NULL::text AS district_name, NULL::boolean AS volunteer_read
+        FROM public.alert_escalation_log l
+        JOIN public.alert a ON a.alert_id = l.alert_id
+        JOIN ({_SCOPE}) owner_v ON owner_v.volunteer_id = a.volunteer_id
+        LEFT JOIN public.cohv_supervisor s ON s.supervisor_id = l.from_supervisor_id
+        WHERE l.{column} = :recipient AND l.escalation_type = :kind AND l.seen_at IS NULL
+        UNION ALL
+        SELECT 'report', l.verification_log_id, CASE l.entity_type {codes} END,
+               l.entity_type, l.remarks, l.changed_at, s.supervisor_name, NULL, NULL, NULL, NULL
+        FROM public.record_verification_log l
+        LEFT JOIN public.cohv_supervisor s ON s.supervisor_id = l.supervisor_id
+        WHERE l.{report_column} = :recipient AND l.escalation_type = :kind
+          AND l.to_status = 'ESCALATED' AND l.seen_at IS NULL
+        UNION ALL
+        SELECT 'volunteer', n.notification_id, v.volunteer_code, n.title, n.detail,
+               n.created_at, NULL, v.volunteer_id, v.volunteer_name, d.district_name, n.is_read
+        FROM public.notification n
+        JOIN ({volunteers}) v ON v.volunteer_id = n.volunteer_id
+        LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
+        {submissions}
+        )
+        SELECT inbox.*, count(*) OVER () AS total_count, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url
+        FROM inbox LEFT JOIN public.volunteer_registration v ON v.volunteer_id = inbox.volunteer_id
+        WHERE inbox.source <> 'report' OR inbox.record_code IS NOT NULL
+        ORDER BY inbox.action_at DESC NULLS LAST, inbox.escalation_id DESC, inbox.source
+        {"LIMIT 5" if preview else ""}
+    """), {**params, "recipient": recipient_id, "kind": kind}).mappings().all()
+
+
+def clear_alert_notification(db: Session, recipient_id: int, kind: str, escalation_id: int, report: bool = False):
+    if report:
+        table, pk, column = "record_verification_log", "verification_log_id", "target_supervisor_id"
+    else:
+        table, pk, column = "alert_escalation_log", "escalation_id", "supervisor_id"
+    if kind != "INTER_DEPARTMENT":
+        column = "target_admin_id"
+    db.execute(text(f"""
+        UPDATE public.{table} SET seen_at = CURRENT_TIMESTAMP
+        WHERE {column} = :recipient AND escalation_type = :kind
+          AND {pk} = :id AND seen_at IS NULL
+    """), {"recipient": recipient_id, "kind": kind, "id": escalation_id})
+    db.commit()
+
+
 # The registry is application-owned; request values never become SQL identifiers.
 RECORDS = {
     'event_report': ('event_date', 'event_report_id', 'event_report_code', 'events'),
@@ -17,10 +94,9 @@ RECORDS = {
     'area_coverage': ('period_from', 'coverage_id', 'coverage_code', 'coverage'),
 }
 METRICS = ('events', 'referrals', 'samples', 'awareness', 'imparted', 'attended')
-_SCOPE = '''
-    SELECT v.* FROM public.volunteer_registration v
-    WHERE 1 = 1
-'''
+_VOLUNTEERS = 'SELECT v.* FROM public.volunteer_registration v WHERE '
+_SCOPE = _VOLUNTEERS + "v.status = 'ACTIVE'"
+_REGISTRATIONS = _VOLUNTEERS + "v.status IN ('ACTIVE', 'PENDING')"
 _SUPERVISORS = '''
     SELECT s.supervisor_id, s.supervisor_code, s.supervisor_name, s.designation,
            s.email, s.department_id, COALESCE(dm.department_name, s.department_name) AS department_name,
@@ -40,8 +116,9 @@ def _district_code(scope) -> int | None:
     return getattr(scope, 'district_lgd_code', None)
 
 
-def _scope_sql(scope) -> str:
-    return _SCOPE + _state_filter(scope, 'v') + (' AND v.district_lgd_code = :district' if _district_code(scope) is not None else '')
+def _scope_sql(scope, *, registrations=False) -> str:
+    base = _REGISTRATIONS if registrations else _SCOPE
+    return base + _state_filter(scope, 'v') + (' AND v.district_lgd_code = :district' if _district_code(scope) is not None else '')
 
 
 def _supervisors_sql(scope) -> str:
@@ -123,7 +200,7 @@ def activity_counts(db: Session, scope, *, group='district', from_date=None, to_
 def summary(db: Session, scope, *, from_date=None, to_date=None) -> dict:
     scope_sql = _scope_sql(scope)
     supervisors_sql = _supervisors_sql(scope)
-    statuses = dict(db.execute(text('SELECT status, count(*) FROM (' + scope_sql + ') v GROUP BY status'), scope_params(scope)).all())
+    statuses = dict(db.execute(text('SELECT status, count(*) FROM (' + _scope_sql(scope, registrations=True) + ') v GROUP BY status'), scope_params(scope)).all())
     supervisors = db.execute(text('SELECT count(*) AS total, SUM(CASE WHEN s.is_active THEN 1 ELSE 0 END) AS active FROM (' + supervisors_sql + ') s'), scope_params(scope)).mappings().one()
     unassigned = db.execute(text('''
         WITH scoped_volunteers AS (''' + scope_sql + '''), scoped_supervisors AS (''' + supervisors_sql + ''')
@@ -133,7 +210,7 @@ def summary(db: Session, scope, *, from_date=None, to_date=None) -> dict:
     '''), scope_params(scope)).scalar_one()
     counts = activity_counts(db, scope, from_date=from_date, to_date=to_date).get(1, {})
     return {
-        'team_total': sum(statuses.values()), 'pending_approvals': statuses.get('PENDING', 0),
+        'team_total': statuses.get('ACTIVE', 0), 'pending_approvals': statuses.get('PENDING', 0),
         'active_count': statuses.get('ACTIVE', 0), 'suspended_count': statuses.get('SUSPENDED', 0),
         'inactive_count': statuses.get('INACTIVE', 0), 'rejected_count': statuses.get('REJECTED', 0),
         'supervisor_total': supervisors['total'], 'active_supervisors': supervisors['active'] or 0,
@@ -152,10 +229,10 @@ def supervisors(db: Session, scope, *, from_date=None, to_date=None) -> list[dic
     params = scope_params(scope)
     rows = db.execute(text(_supervisors_sql(scope) + ' ORDER BY s.supervisor_name, s.supervisor_id'), params).mappings().all()
     teams = {row['supervisor_id']: dict(row) for row in db.execute(text('''
-        SELECT supervisor_id, count(*) AS team_total,
+        SELECT supervisor_id, SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS team_total,
                SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_volunteers,
                SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending_approvals
-        FROM (''' + _scope_sql(scope) + ''') v GROUP BY supervisor_id
+        FROM (''' + _scope_sql(scope, registrations=True) + ''') v GROUP BY supervisor_id
     '''), params).mappings()}
     activities = activity_counts(db, scope, group='supervisor', from_date=from_date, to_date=to_date)
     return [{**dict(row), **teams.get(row['supervisor_id'], {}), **activities.get(row['supervisor_id'], {})} for row in rows]
@@ -176,7 +253,7 @@ def volunteers(db: Session, scope, *, page=1, page_size=25, supervisor_id=None, 
     total = db.execute(text('SELECT count(*) FROM (' + scoped + ') v'), params).scalar_one()
     rows = db.execute(text('''
         WITH scoped_volunteers AS (''' + scoped + '''), scoped_supervisors AS (''' + _supervisors_sql(scope) + ''')
-        SELECT v.volunteer_id, v.volunteer_code, v.volunteer_name, v.status, v.department_id,
+        SELECT v.volunteer_id, v.volunteer_code, v.volunteer_name, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url, v.status, v.department_id,
                COALESCE(dm.department_name, v.department_name) AS department_name, pr.profession_name AS designation,
                v.state_lgd_code, st.state_name, v.district_lgd_code, d.district_name, v.block_lgd_code, b.block_name,
                v.village_lgd_code, vm.village_name, v.reg_latitude, v.reg_longitude,
@@ -206,10 +283,10 @@ def records(db: Session, scope, *, page=1, page_size=25, record_type=None, from_
     for table, (date_column, pk, code, _metric) in definitions.items():
         queries.append(f'''
             SELECT '{table}' AS record_type, t.{pk} AS record_id, t.{code} AS record_code,
-                   v.volunteer_id, v.volunteer_code, v.volunteer_name, v.state_lgd_code, st.state_name, v.district_lgd_code,
+                   v.volunteer_id, v.volunteer_code, v.volunteer_name, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url, v.state_lgd_code, st.state_name, v.district_lgd_code,
                    d.district_name,
                    t.{date_column} AS record_date, t.verification_status,
-                   COALESCE((SELECT count(*)::int FROM public.record_verification_log l
+                   COALESCE((SELECT count(*) FROM public.record_verification_log l
                              WHERE l.entity_type = '{table.upper()}' AND l.entity_id = t.{pk}
                                AND l.escalation_type IS NOT NULL), 0) AS escalation_count,
                    EXISTS (SELECT 1 FROM public.record_verification_log l
@@ -247,9 +324,9 @@ def alerts(db: Session, scope, *, page=1, page_size=25, from_date=None, to_date=
                a.closure_status, a.current_stage, a.alert_date, a.captured_at, a.created_at,
                COALESCE(NULLIF(a.event_category, ''), ac.alert_category_name) AS alert_name,
                a.risk_level AS severity, dm.department_name AS current_owner,
-               v.volunteer_name, v.volunteer_code, v.state_lgd_code, st.state_name, v.district_lgd_code,
+               v.volunteer_name, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url, v.volunteer_code, v.state_lgd_code, st.state_name, v.district_lgd_code,
                d.district_name,
-               COALESCE((SELECT count(*)::int FROM public.alert_escalation_log l WHERE l.alert_id = a.alert_id), 0) AS escalation_count,
+               COALESCE((SELECT count(*) FROM public.alert_escalation_log l WHERE l.alert_id = a.alert_id), 0) AS escalation_count,
                EXISTS (
                    SELECT 1 FROM public.alert_escalation_log l
                    WHERE l.alert_id = a.alert_id AND l.escalation_type IN ('DISTRICT_NODAL', 'STATE_NODAL')
@@ -273,7 +350,7 @@ def stories(db: Session, scope, *, page=1, page_size=12) -> dict:
     rows = db.execute(text('''
         SELECT s.story_id, s.story_code, s.title, s.story_date, s.location_text,
                s.one_health_issue, s.situation, s.action_taken, s.outcome,
-               v.volunteer_name, v.department_name, st.state_name, d.district_name,
+               v.volunteer_name, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url, v.department_name, st.state_name, d.district_name,
                :scope_level AS level
     ''' + base + ' ORDER BY s.story_date DESC, s.story_id DESC LIMIT :limit OFFSET :offset'), params).mappings().all()
     return {'data': [dict(row) for row in rows], 'total': total, 'page': page, 'page_size': page_size}

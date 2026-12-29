@@ -15,7 +15,7 @@ def get_volunteer_profile(
     if volunteer_id is None and not volunteer_code:
         return None
 
-    where_clauses: list[str] = []
+    where_clauses: list[str] = ["v.status = 'ACTIVE'"]
     params: dict[str, Any] = {}
 
     if volunteer_id is not None:

@@ -66,6 +66,7 @@ class SupervisorLoginResponse(BaseModel):
 class RegistrationRow(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    photo_url: str | None = None
     volunteer_id: int
     volunteer_code: str
     volunteer_name: str
@@ -81,6 +82,7 @@ class RegistrationRow(BaseModel):
 
 
 class TeamMember(BaseModel):
+    photo_url: str | None = None
     volunteer_id: int
     volunteer_name: str
     volunteer_code: str | None = None
@@ -115,6 +117,7 @@ from datetime import date
 
 
 class AlertRow(BaseModel):
+    photo_url: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
     alert_id: int
@@ -227,6 +230,7 @@ class AlertEscalationHistoryItem(BaseModel):
 
 
 class VerificationRow(BaseModel):
+    photo_url: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
     record_id: int

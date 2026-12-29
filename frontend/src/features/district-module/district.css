@@ -53,3 +53,11 @@
 .district-content .rep-tab-panel { margin: 0; }
 @media (max-width: 760px) { .district-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .district-details { grid-template-columns: 1fr; } .district-activity { grid-template-columns: repeat(2, minmax(0, 1fr)); } .district-pagination { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .district-content *, .district-dialog * { scroll-behavior: auto !important; transition: none !important; } }
+
+.district-toolbar input[type="search"] { width: min(21rem, 76vw); }
+.district-table td { text-align: center; }
+.district-table td:is([data-column="district_name"], [data-column="block_name"], [data-column="state_name"]) {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.district-table td button { white-space: nowrap; }

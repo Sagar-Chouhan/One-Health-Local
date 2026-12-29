@@ -1,5 +1,6 @@
 from typing import Annotated, Literal
 
+from fastapi import Response
 from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query, Request, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -36,6 +37,7 @@ router = APIRouter(
 )
 async def post_referral(
     request: Request,
+    response: Response,
     actor: dict | None = Depends(get_optional_actor),
     db: Session = Depends(get_db),
 ):
@@ -70,10 +72,16 @@ async def post_referral(
                             "message": "You cannot submit referrals for a volunteer outside your jurisdiction.",
                         },
                     )
-    return create_referral(
+    scoped_owner = data.volunteer_id is not None
+    result = create_referral(
         db=db,
         data=data,
     )
+    if result.get("duplicate"):
+        if not actor or actor.get("role") not in ("COHV", "SUPERVISOR") or not scoped_owner:
+            raise HTTPException(409, "Referral already exists.")
+        response.status_code = status.HTTP_200_OK
+    return result
 
 
 @router.get(

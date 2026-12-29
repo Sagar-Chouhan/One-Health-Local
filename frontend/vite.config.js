@@ -1,9 +1,26 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { cpSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "copy-standalone-dashboard",
+      apply: "build",
+      writeBundle({ dir }) {
+        // Keep the standalone pages and their relative asset links together.
+        const folder = "src/features/Dummy_Api_Dashboard";
+        cpSync(new URL(folder, import.meta.url), join(dir, folder), {
+          recursive: true,
+          // Vite emits the compiled Resources entry with bundled React assets.
+          filter: (source) => !/[\\/]resource\.(html|jsx|css)$/.test(source),
+        });
+      },
+    },
+  ],
 
   resolve: {
     alias: {
@@ -37,6 +54,7 @@ export default defineConfig({
     minify: "esbuild",
     cssCodeSplit: true,
     rollupOptions: {
+      input: ["index.html", "src/features/Dummy_Api_Dashboard/resource.html"],
       output: {
         manualChunks(id) {
           const moduleId = id.replace(/\\/g, "/");

@@ -173,14 +173,14 @@ def team_summary(
             """
             SELECT status, array_agg(volunteer_id) AS volunteer_ids
             FROM public.volunteer_registration
-            WHERE supervisor_id = :me
+            WHERE supervisor_id = :me AND status IN ('ACTIVE', 'PENDING')
             GROUP BY status
             """
         ),
         {"me": supervisor_id},
     ).mappings().all()
     by_status = {r["status"]: len(r["volunteer_ids"]) for r in status_rows}
-    team_ids = [volunteer_id for row in status_rows for volunteer_id in row["volunteer_ids"]]
+    team_ids = [volunteer_id for row in status_rows if row["status"] == "ACTIVE" for volunteer_id in row["volunteer_ids"]]
 
     counts = {
         "awaiting_verification": 0, "total_visits": 0, "alerts_generated": 0,
@@ -221,7 +221,7 @@ def team_summary(
     received_sql = """
         SELECT count(DISTINCT a.alert_id)::int
         FROM public.alert a
-        JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id
+        JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id AND v.status = 'ACTIVE'
         WHERE a.closure_status = 'OPEN'
           AND v.supervisor_id <> :me
           AND EXISTS (
@@ -240,7 +240,7 @@ def team_summary(
     unseen_sql = """
         SELECT count(DISTINCT a.alert_id)::int
         FROM public.alert a
-        JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id
+        JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id AND v.status = 'ACTIVE'
         WHERE a.closure_status = 'OPEN'
           AND v.supervisor_id <> :me
           AND EXISTS (
@@ -276,18 +276,37 @@ def team_registrations(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
             """
             SELECT v.volunteer_id, v.volunteer_code, v.volunteer_name, v.status,
                    v.created_at, v.department_id,
+                   '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    COALESCE(dm.department_name, v.department_name) AS department_name,
                    h.village_name, h.block_name, h.district_name
             FROM public.volunteer_registration v
             LEFT JOIN public.department_master dm ON dm.department_id = v.department_id
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = v.village_lgd_code
-            WHERE v.supervisor_id = :me
+            WHERE v.supervisor_id = :me AND v.status = 'ACTIVE'
             ORDER BY v.created_at DESC, v.volunteer_id DESC
             """
         ),
         {"me": supervisor_id},
     ).mappings().all()
     return [dict(r) for r in rows]
+
+
+def registration_detail(db: Session, supervisor_id: int, volunteer_id: int):
+    row = db.execute(text("""
+        SELECT v.mobile_no, v.email, v.gender, v.date_of_joining, v.status_remarks,
+               v.approved_at, p.profession_name, e.education_name, s.supervisor_name,
+               COALESCE(v.other_institution_name, v.institution_name, i.option_name) AS institution,
+               h.gram_panchayat_name, st.state_name
+        FROM public.volunteer_registration v
+        JOIN public.cohv_supervisor s ON s.supervisor_id = v.supervisor_id
+        LEFT JOIN public.profession_master p ON p.profession_id = v.profession_id
+        LEFT JOIN public.education_master e ON e.education_id = v.education_id
+        LEFT JOIN public.cohv_institution_type_master i ON i.institution_type_id = v.institution_type_id
+        LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = v.village_lgd_code
+        LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
+        WHERE v.supervisor_id = :me AND v.volunteer_id = :vid AND v.status = 'ACTIVE'
+    """), {"me": supervisor_id, "vid": volunteer_id}).mappings().one_or_none()
+    return dict(row) if row else None
 
 
 # Dashboard "Where your team works": each volunteer with their activity
@@ -303,7 +322,7 @@ def team_members(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
     rows = db.execute(
         text(
             """
-            SELECT v.volunteer_id, v.volunteer_code, v.volunteer_name, v.status,
+            SELECT v.volunteer_id, v.volunteer_code, v.volunteer_name, v.status, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    v.department_id,
                    COALESCE(dm.department_name, v.department_name) AS department_name,
                    pr.profession_name AS designation,
@@ -315,7 +334,7 @@ def team_members(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = v.village_lgd_code
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
-            WHERE v.supervisor_id = :me
+            WHERE v.supervisor_id = :me AND v.status = 'ACTIVE'
             ORDER BY v.volunteer_name, v.volunteer_id
             """
         ),
@@ -415,7 +434,7 @@ def is_eligible(
 
 def get_team_volunteer_ids(db: Session, supervisor_id: int) -> list[int]:
     return list(db.execute(
-        text("SELECT volunteer_id FROM public.volunteer_registration WHERE supervisor_id = :me"),
+        text("SELECT volunteer_id FROM public.volunteer_registration WHERE supervisor_id = :me AND status = 'ACTIVE'"),
         {"me": supervisor_id},
     ).scalars())
 
@@ -437,7 +456,8 @@ def _find_accessible_alert(db: Session, supervisor_id: int, alert_id: int) -> di
     row = db.execute(
         text(
             """
-            SELECT a.alert_id, a.alert_code, a.volunteer_id, a.current_stage,
+            SELECT a.alert_id, a.alert_code, a.volunteer_id, a.current_stage, a.event_report_id,
+                   v.photo_path AS volunteer_photo_path,
                    a.closure_status, a.department_id,
                    a.current_owner_supervisor_id, a.current_owner_admin_id,
                    v.supervisor_id AS assigned_supervisor_id,
@@ -446,7 +466,7 @@ def _find_accessible_alert(db: Session, supervisor_id: int, alert_id: int) -> di
                    COALESCE(h.district_lgd_code, v.district_lgd_code) AS district_lgd_code,
                    COALESCE(h.district_name, d.district_name) AS district_name
             FROM public.alert a
-            JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = a.village_lgd_code
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
@@ -480,6 +500,14 @@ def _get_supervisor_department(db: Session, supervisor_id: int) -> tuple[int | N
     if not row:
         return None, None
     return row["department_id"], row["department_name"]
+
+
+def clear_submission(db: Session, supervisor_id: int, submission_id: int) -> None:
+    db.execute(text("""
+        UPDATE public.notification SET supervisor_cleared_at = CURRENT_TIMESTAMP
+        WHERE supervisor_id = :me AND notification_id = :id AND supervisor_cleared_at IS NULL
+    """), {"me": supervisor_id, "id": submission_id})
+    db.commit()
 
 
 def mark_received_alerts_seen(db: Session, supervisor_id: int) -> int:
@@ -524,7 +552,7 @@ def team_alerts(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                    COALESCE(cdm.department_name, csup.department_name) AS closed_by_department,
                    a.closure_remarks,
                    a.alert_date, a.captured_at, a.created_at,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    COALESCE(h.state_lgd_code, v.state_lgd_code) AS state_lgd_code,
                    COALESCE(h.state_name, st.state_name) AS state_name,
                    COALESCE(h.district_lgd_code, v.district_lgd_code) AS district_lgd_code,
@@ -544,7 +572,7 @@ def team_alerts(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                    fsup.supervisor_name AS escalated_from_supervisor,
                    latest.action_at AS escalated_at
             FROM public.alert a
-            JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.alert_category_master ac ON ac.alert_category_id = a.alert_category_id
             LEFT JOIN public.department_master dm ON dm.department_id = a.department_id
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = a.village_lgd_code
@@ -845,6 +873,7 @@ def set_alert_status(
     district_code = alert["district_lgd_code"]
     entries: list[dict[str, Any]] = []
     target_labels: list[str] = []
+    volunteer_targets: list[str] = []
     primary_dept_id: int | None = None
 
     if esc_type == "INTER_DEPARTMENT":
@@ -900,6 +929,7 @@ def set_alert_status(
                     target_supervisor_id=target_supervisor_id,
                 )
                 target_labels.append(f"{chosen_sup['supervisor_name']} ({dname})")
+                volunteer_targets.append(target_labels[-1])
                 entries.append({
                     "stage": stage,
                     "escalation_type": esc_type,
@@ -915,7 +945,7 @@ def set_alert_status(
                 sups = db.execute(
                     text(
                         """
-                        SELECT supervisor_id FROM public.cohv_supervisor
+                        SELECT supervisor_id, supervisor_name FROM public.cohv_supervisor
                         WHERE is_active = TRUE
                           AND state_lgd_code = :st
                           AND district_lgd_code = :dt
@@ -924,13 +954,14 @@ def set_alert_status(
                         """
                     ),
                     {"st": state_code, "dt": district_code, "did": did, "me": supervisor_id},
-                ).scalars().all()
+                ).mappings().all()
             if sups:
-                for sid in sups:
+                for sup in sups:
+                    volunteer_targets.append(f"{sup['supervisor_name']} ({dname})")
                     entries.append({
                         "stage": stage,
                         "escalation_type": esc_type,
-                        "supervisor_id": sid,
+                        "supervisor_id": sup["supervisor_id"],
                         "department_id": did,
                         "target_admin_id": None,
                         "remarks": remarks or f"Escalated to {dname} (same district)",
@@ -1017,6 +1048,9 @@ def set_alert_status(
     else:
         raise ValueError("Unsupported escalation type.")
 
+    if esc_type in ("DISTRICT_NODAL", "STATE_NODAL"):
+        volunteer_targets = [f"{adm['account_name']} - {target_labels[0]}" for adm in admins]
+
     new_stage = _pick_higher_stage(alert["current_stage"], stage)
     next_owner_sup_id = next((e["supervisor_id"] for e in entries if e.get("supervisor_id")), None)
     next_owner_admin_id = next((e["target_admin_id"] for e in entries if e.get("target_admin_id")), None)
@@ -1067,6 +1101,21 @@ def set_alert_status(
                 "remarks": entry["remarks"],
             },
         )
+
+    # One update for the originating volunteer, even when several officers receive the alert.
+    if volunteer_targets:
+        sender = db.execute(
+            text("SELECT supervisor_name FROM public.cohv_supervisor WHERE supervisor_id = :id"),
+            {"id": supervisor_id},
+        ).scalar_one_or_none() or "Supervisor"
+        detail = (
+            f"Alert: {row['alert_code']}\n"
+            f"Escalated by: {sender}\n"
+            f"Escalated to: {', '.join(volunteer_targets)}"
+        )
+        if (remarks or "").strip():
+            detail += f"\nRemarks: {remarks.strip()}"
+        _create_volunteer_notification(db, alert["volunteer_id"], "Alert escalated", detail)
 
     db.commit()
     return {
@@ -1222,11 +1271,11 @@ def _fetch_single_verification_item(
                    COALESCE(e.captured_at, e.created_at) AS captured_at,
                    e.created_at, e.verification_status,
                    COALESCE(e.description, e.purpose_of_visit, 'Visit Report') AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    h.village_name, h.district_name, h.state_name
             FROM public.event_report e
             LEFT JOIN public.event_type_master et ON et.event_type_id = e.event_type_id
-            LEFT JOIN public.volunteer_registration v ON v.volunteer_id = e.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = e.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = e.village_lgd_code
             WHERE e.{pk_col} = :rid
         """
@@ -1239,11 +1288,11 @@ def _fetch_single_verification_item(
                    COALESCE(r.captured_at, r.created_at) AS captured_at,
                    r.created_at, r.verification_status,
                    COALESCE(r.reason, 'Patient Referral') AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    h.village_name, h.district_name, h.state_name
             FROM public.referral r
             LEFT JOIN public.referral_facility_master f ON f.referral_facility_id = r.referral_facility_id
-            LEFT JOIN public.volunteer_registration v ON v.volunteer_id = r.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = r.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = r.village_lgd_code
             WHERE r.{pk_col} = :rid
         """
@@ -1256,11 +1305,11 @@ def _fetch_single_verification_item(
                    COALESCE(a.captured_at, a.created_at) AS captured_at,
                    a.created_at, a.verification_status,
                    CONCAT('Awareness session - ', COALESCE(a.people_reached, 0), ' people reached') AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    h.village_name, h.district_name, h.state_name
             FROM public.awareness_activity a
             LEFT JOIN public.awareness_activity_master am ON am.awareness_activity_id = a.awareness_activity_id
-            LEFT JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = a.village_lgd_code
             WHERE a.{pk_col} = :rid
         """
@@ -1273,11 +1322,11 @@ def _fetch_single_verification_item(
                    COALESCE(s.captured_at, s.created_at) AS captured_at,
                    s.created_at, s.verification_status,
                    CONCAT('Sample collection - count: ', COALESCE(s.sample_count, 1)) AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    h.village_name, h.district_name, h.state_name
             FROM public.sample_support s
             LEFT JOIN public.sample_type_master sm ON sm.sample_type_id = s.sample_type_id
-            LEFT JOIN public.volunteer_registration v ON v.volunteer_id = s.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = s.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = s.village_lgd_code
             WHERE s.{pk_col} = :rid
         """
@@ -1292,10 +1341,10 @@ def _fetch_single_verification_item(
                    t.volunteer_id, t.training_date AS record_date,
                    COALESCE(t.captured_at, t.created_at) AS captured_at,
                    t.created_at, t.verification_status, {summary_expr} AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    {village_expr} AS village_name, d.district_name, st.state_name
             FROM public.{record_type} t
-            JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.training_master tm ON tm.training_id = t.training_id
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
@@ -1309,10 +1358,10 @@ def _fetch_single_verification_item(
                    t.volunteer_id, t.story_date AS record_date,
                    COALESCE(t.captured_at, t.created_at) AS captured_at,
                    t.created_at, t.verification_status, t.title AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    t.location_text AS village_name, d.district_name, st.state_name
             FROM public.success_story t
-            JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
             WHERE t.{pk_col} = :rid
@@ -1330,10 +1379,10 @@ def _fetch_single_verification_item(
                    t.volunteer_id, t.{date_col} AS record_date,
                    COALESCE(t.captured_at, t.created_at) AS captured_at,
                    t.created_at, t.verification_status, {summary_expr} AS summary,
-                   v.volunteer_name, v.volunteer_code,
+                   v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                    NULL AS village_name, d.district_name, st.state_name
             FROM public.{record_type} t
-            JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
             WHERE t.{pk_col} = :rid
@@ -1422,11 +1471,11 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                        e.created_at,
                        e.verification_status,
                        COALESCE(e.description, e.purpose_of_visit, 'Visit Report') AS summary,
-                       v.volunteer_name, v.volunteer_code,
+                       v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                        h.village_name, h.district_name, h.state_name
                 FROM public.event_report e
                 LEFT JOIN public.event_type_master et ON et.event_type_id = e.event_type_id
-                LEFT JOIN public.volunteer_registration v ON v.volunteer_id = e.volunteer_id
+                JOIN public.volunteer_registration v ON v.volunteer_id = e.volunteer_id AND v.status = 'ACTIVE'
                 LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = e.village_lgd_code
                 WHERE e.volunteer_id = ANY(:ids)
                 ORDER BY COALESCE(e.captured_at, e.created_at) DESC
@@ -1448,11 +1497,11 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                        r.created_at,
                        r.verification_status,
                        COALESCE(r.reason, 'Patient Referral') AS summary,
-                       v.volunteer_name, v.volunteer_code,
+                       v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                        h.village_name, h.district_name, h.state_name
                 FROM public.referral r
                 LEFT JOIN public.referral_facility_master f ON f.referral_facility_id = r.referral_facility_id
-                LEFT JOIN public.volunteer_registration v ON v.volunteer_id = r.volunteer_id
+                JOIN public.volunteer_registration v ON v.volunteer_id = r.volunteer_id AND v.status = 'ACTIVE'
                 LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = r.village_lgd_code
                 WHERE r.volunteer_id = ANY(:ids)
                 ORDER BY COALESCE(r.captured_at, r.created_at) DESC
@@ -1474,11 +1523,11 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                        a.created_at,
                        a.verification_status,
                        CONCAT('Awareness session - ', COALESCE(a.people_reached, 0), ' people reached') AS summary,
-                       v.volunteer_name, v.volunteer_code,
+                       v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                        h.village_name, h.district_name, h.state_name
                 FROM public.awareness_activity a
                 LEFT JOIN public.awareness_activity_master am ON am.awareness_activity_id = a.awareness_activity_id
-                LEFT JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id
+                JOIN public.volunteer_registration v ON v.volunteer_id = a.volunteer_id AND v.status = 'ACTIVE'
                 LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = a.village_lgd_code
                 WHERE a.volunteer_id = ANY(:ids)
                 ORDER BY COALESCE(a.captured_at, a.created_at) DESC
@@ -1500,11 +1549,11 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                        s.created_at,
                        s.verification_status,
                        CONCAT('Sample collection - count: ', COALESCE(s.sample_count, 1)) AS summary,
-                       v.volunteer_name, v.volunteer_code,
+                       v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                        h.village_name, h.district_name, h.state_name
                 FROM public.sample_support s
                 LEFT JOIN public.sample_type_master sm ON sm.sample_type_id = s.sample_type_id
-                LEFT JOIN public.volunteer_registration v ON v.volunteer_id = s.volunteer_id
+                JOIN public.volunteer_registration v ON v.volunteer_id = s.volunteer_id AND v.status = 'ACTIVE'
                 LEFT JOIN public.v_village_hierarchy h ON h.village_lgd_code = s.village_lgd_code
                 WHERE s.volunteer_id = ANY(:ids)
                 ORDER BY COALESCE(s.captured_at, s.created_at) DESC
@@ -1528,10 +1577,10 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                            t.volunteer_id, t.training_date AS record_date,
                            COALESCE(t.captured_at, t.created_at) AS captured_at,
                            t.created_at, t.verification_status, {summary_expr} AS summary,
-                           v.volunteer_name, v.volunteer_code,
+                           v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                            {village_expr} AS village_name, d.district_name, st.state_name
                     FROM public.{record_type} t
-                    JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id
+                    JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id AND v.status = 'ACTIVE'
                     LEFT JOIN public.training_master tm ON tm.training_id = t.training_id
                     LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
                     LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
@@ -1550,10 +1599,10 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                        t.volunteer_id, t.story_date AS record_date,
                        COALESCE(t.captured_at, t.created_at) AS captured_at,
                        t.created_at, t.verification_status, t.title AS summary,
-                       v.volunteer_name, v.volunteer_code,
+                       v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                        t.location_text AS village_name, d.district_name, st.state_name
                 FROM public.success_story t
-                JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id
+                JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id AND v.status = 'ACTIVE'
                 LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
                 LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
                 WHERE t.volunteer_id = ANY(:ids)
@@ -1576,10 +1625,10 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
                            t.volunteer_id, t.{date_column} AS record_date,
                            COALESCE(t.captured_at, t.created_at) AS captured_at,
                            t.created_at, t.verification_status, {summary} AS summary,
-                           v.volunteer_name, v.volunteer_code,
+                           v.volunteer_name, v.volunteer_code, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url,
                            NULL AS village_name, d.district_name, st.state_name
                     FROM public.{record_type} t
-                    JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id
+                    JOIN public.volunteer_registration v ON v.volunteer_id = t.volunteer_id AND v.status = 'ACTIVE'
                     LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
                     LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
                     WHERE t.volunteer_id = ANY(:ids)
@@ -1687,7 +1736,7 @@ def _find_accessible_record(
                    v.state_lgd_code, st.state_name,
                    v.district_lgd_code, d.district_name
             FROM public.{record_type} r
-            JOIN public.volunteer_registration v ON v.volunteer_id = r.volunteer_id
+            JOIN public.volunteer_registration v ON v.volunteer_id = r.volunteer_id AND v.status = 'ACTIVE'
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
             WHERE r.{pk_col} = :rid
@@ -1718,6 +1767,27 @@ def get_verification_detail(
     if not _find_accessible_record(db, supervisor_id, record_type, record_id):
         return None
 
+    return _load_record_detail(db, supervisor_id, record_type, record_id)
+
+
+def get_alert_detail(db: Session, supervisor_id: int, alert_id: int):
+    alert = _find_accessible_alert(db, supervisor_id, alert_id)
+    if not alert:
+        return None
+    event = None
+    if alert["event_report_id"]:
+        event = _load_record_detail(db, supervisor_id, "event_report", alert["event_report_id"],
+                                    volunteer_id=alert["volunteer_id"])
+    photo = alert["volunteer_photo_path"]
+    return {
+        "event": event,
+        "volunteer_photo_url": f"/api/uploads/{photo}" if photo else None,
+        "history": get_alert_escalation_history(db, supervisor_id, alert_id),
+    }
+
+
+def _load_record_detail(db: Session, supervisor_id: int, record_type: str, record_id: int,
+                        *, volunteer_id: int | None = None) -> dict[str, Any] | None:
     pk_col = TABLE_PK_MAP[record_type]
     code_col = TABLE_CODE_MAP[record_type]
 
@@ -1725,9 +1795,8 @@ def get_verification_detail(
         text(f"SELECT * FROM public.{record_type} WHERE {pk_col} = :rid"),
         {"rid": record_id},
     ).mappings().one_or_none()
-    if row is None:
+    if row is None or (volunteer_id is not None and row["volunteer_id"] != volunteer_id):
         return None
-    team_ids = get_team_volunteer_ids(db, supervisor_id)
     detail: dict[str, Any] = dict(row)
     detail["record_id"] = detail.get(pk_col)
     detail["record_code"] = detail.get(code_col)
@@ -1736,13 +1805,15 @@ def get_verification_detail(
     # volunteer
     vol = db.execute(
         text(
-            "SELECT volunteer_name, volunteer_code FROM public.volunteer_registration WHERE volunteer_id = :vid"
+            "SELECT volunteer_name, volunteer_code, photo_path FROM public.volunteer_registration WHERE volunteer_id = :vid"
         ),
         {"vid": detail.get("volunteer_id")},
     ).mappings().one_or_none()
     if vol:
         detail["volunteer_name"] = vol["volunteer_name"]
         detail["volunteer_code"] = vol["volunteer_code"]
+        if vol["photo_path"]:
+            detail["volunteer_photo_url"] = f"/api/uploads/{vol['photo_path']}"
 
     # geography
     if detail.get("village_lgd_code") is not None:
@@ -1815,7 +1886,7 @@ def get_verification_detail(
                 SELECT event_report_code FROM public.event_report
                 WHERE event_report_id = :e AND volunteer_id = ANY(:ids)
             """),
-            {"e": detail["event_report_id"], "ids": team_ids},
+            {"e": detail["event_report_id"], "ids": get_team_volunteer_ids(db, supervisor_id)},
         ).scalar_one_or_none()
         if ecode:
             detail["linked_event_code"] = ecode
@@ -2151,6 +2222,11 @@ def set_verification_status(
             "target_department_id": None,
             "target_admin_id": None,
         })
+
+    if new_status == "ESCALATED" and not any(
+        entry["target_admin_id"] or entry["target_supervisor_id"] for entry in entries
+    ):
+        raise ValueError("No active recipient found for this report. Please choose another destination.")
 
     row = db.execute(
         text(

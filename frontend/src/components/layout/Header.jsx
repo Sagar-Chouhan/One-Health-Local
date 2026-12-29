@@ -101,6 +101,7 @@ const SUP_TABS = [
   { key: "sup-approvals", label: "Approvals", to: "/supervisor-approvals" },
   { key: "sup-reports", label: "Reports", to: "/supervisor-reports" },
   { key: "resources", label: "Resources", to: "/supervisor-resources" },
+  { key: "notifications", label: "Notifications", to: "/supervisor-notifications" },
 ];
 
 const DISTRICT_TABS = [
@@ -109,6 +110,7 @@ const DISTRICT_TABS = [
   { key: "district-approvals", label: "Approvals", to: "/district-approvals" },
   { key: "district-reports", label: "Reports", to: "/district-reports" },
   { key: "resources", label: "Resources", to: "/district-resources" },
+  { key: "notifications", label: "Notifications", to: "/district-notifications" },
 ];
 
 const STATE_TABS = [
@@ -117,9 +119,10 @@ const STATE_TABS = [
   { key: "state-approvals", label: "Approvals", to: "/state-approvals" },
   { key: "state-reports", label: "Reports", to: "/state-reports" },
   { key: "resources", label: "Resources", to: "/state-resources" },
+  { key: "notifications", label: "Notifications", to: "/state-notifications" },
 ];
 
-const NOHM_TABS = STATE_TABS.map((tab) => ({
+const NOHM_TABS = STATE_TABS.filter(tab => tab.key !== "notifications").map((tab) => ({
   ...tab, key: tab.key.replace("state-", "nohm-"), to: tab.to.replace("/state-", "/nohm-"),
 }));
 
@@ -201,13 +204,12 @@ export default function Header({ mode, active }) {
               />
             </div>
             {login ? (
-              <Link
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-[#d1d5db] bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50 hover:border-slate-400 transition-all no-underline"
-                to="/"
+              <span
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-[#d1d5db] bg-white text-slate-800 text-xs font-semibold"
               >
                 <Icon name="back" className="w-4 h-4 text-slate-600" />
                 Public portal
-              </Link>
+              </span>
             ) : (
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-full bg-[#b85c78] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs" aria-hidden="true">
@@ -277,7 +279,12 @@ export default function Header({ mode, active }) {
                 Sign out
               </a>
             </div>
-            {mode === "supervisor" && <NotificationBell />}
+            {(mode === "supervisor" || state || district) && <NotificationBell mode={mode} />}
+            {nohm && (
+              <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center text-white">
+                <Icon name="bell" className="h-5 w-5" />
+              </span>
+            )}
           </div>
         </nav>
       )}

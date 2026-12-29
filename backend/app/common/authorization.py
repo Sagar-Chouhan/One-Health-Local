@@ -9,7 +9,7 @@ def check_supervisor_jurisdiction(db: Session, supervisor_id: int, volunteer_id:
         text("""
             SELECT EXISTS (
                 SELECT 1 FROM public.volunteer_registration
-                WHERE volunteer_id = :v_id AND supervisor_id = :s_id
+                WHERE volunteer_id = :v_id AND supervisor_id = :s_id AND status = 'ACTIVE'
             )
         """),
         {"v_id": volunteer_id, "s_id": supervisor_id},

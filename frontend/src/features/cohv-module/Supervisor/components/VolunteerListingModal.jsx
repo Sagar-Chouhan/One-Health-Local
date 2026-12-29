@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState } from "react";
 import { METRICS } from "@/features/cohv-module/Supervisor/service.js";
 
@@ -72,7 +73,7 @@ export default function VolunteerListingModal({
                     title={onSelectVolunteer ? `Click to view chart for ${v.name}` : undefined}
                   >
                     <td>
-                      <b>{v.name}</b>
+                      <VolunteerPhoto url={v.photo_url} className="mr-2" /><b>{v.name}</b>
                       {v.designation && (
                         <div style={{ fontSize: "11.5px", color: "#64748b" }}>
                           {v.designation}

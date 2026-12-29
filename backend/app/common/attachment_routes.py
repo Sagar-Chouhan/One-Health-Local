@@ -7,6 +7,12 @@ and allows subresource streaming (img/video tags) without throwing 401 Unauthori
 """
 
 from pathlib import Path
+import secrets
+import time
+
+import jwt
+from app.core.security import JWT_ALGORITHM, get_signing_key
+from app.auth.dependencies import actor_from_verified_claims
 
 from fastapi import APIRouter, Depends, HTTPException, Path as FastApiPath, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -17,7 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.common.authorization import check_supervisor_jurisdiction
-from app.common.thumbnails import ensure_thumbnail
+from app.common.thumbnails import ensure_thumbnail, profile_thumbnail
 from app.config.settings import settings
 from app.database.session import get_db
 from app.auth.dependencies import get_current_actor, get_current_volunteer_id
@@ -56,6 +62,18 @@ def authorize_attachment(db: Session, actor: dict | None, row) -> None:
     if role == "SUPERVISOR" and not check_supervisor_jurisdiction(
         db, actor["supervisor_id"], row["volunteer_id"]
     ):
+        if row["entity_type"] == "EVENT_REPORT" and row.get("entity_id") and db.scalar(
+            text("""
+                SELECT 1 FROM public.alert a
+                JOIN public.alert_escalation_log l ON l.alert_id = a.alert_id
+                JOIN public.event_report e ON e.event_report_id = a.event_report_id
+                WHERE a.event_report_id = :event AND a.volunteer_id = :volunteer
+                  AND e.volunteer_id = a.volunteer_id AND l.supervisor_id = :recipient
+                LIMIT 1
+            """),
+            {"event": row["entity_id"], "volunteer": row["volunteer_id"], "recipient": actor["supervisor_id"]},
+        ):
+            return
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Attachment belongs to a volunteer outside your team.")
     if role == "COHV" and not public_story and row["volunteer_id"] != actor.get("volunteer_id"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You are not authorized to access this attachment.")
@@ -78,7 +96,7 @@ def authorize_upload_path(request: Request, db: Session, storage_path: str) -> N
 
     row = db.execute(
         text("""
-            SELECT volunteer_id, entity_type
+            SELECT volunteer_id, entity_type, entity_id
             FROM public.attachment
             WHERE storage_path = :path AND COALESCE(is_deleted, FALSE) = FALSE
             ORDER BY attachment_id DESC LIMIT 1
@@ -97,6 +115,19 @@ class UploadFiles(StaticFiles):
 
     async def get_response(self, path: str, scope):
         relative = Path(self.folder, path)
+        if relative.parts and relative.parts[0].lower() == "_thumbs":
+            raise HTTPException(404, "File not found")
+        if (len(relative.parts) == 2 and relative.parts[0] == "volunteers"
+                and relative.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+                and Request(scope).query_params.get("size") == "thumb"
+                and scope["method"] in {"GET", "HEAD"}):
+            source, info = await run_in_threadpool(self.lookup_path, path)
+            if info and Path(source).is_file():
+                preview = await run_in_threadpool(profile_thumbnail, Path(source))
+                if preview:
+                    response = self.file_response(str(preview), preview.stat(), scope)
+                    response.headers["Cache-Control"] = "private, max-age=300"
+                    return response
         private = bool(relative.parts and relative.parts[0].lower() in PRIVATE_UPLOAD_FOLDERS)
         if private:
             await run_in_threadpool(self._authorize, Request(scope), relative.as_posix())
@@ -188,9 +219,10 @@ def get_attachment(
     cache_headers = {
         "Cache-Control": "private, max-age=86400, immutable",
         "ETag": etag,
+        "Vary": "Authorization",
     }
     inm = request.headers.get("if-none-match", "")
-    if inm and (inm.strip() == "*" or any(part.strip().removeprefix("W/") == etag for part in inm.split(","))):
+    if request.method == "GET" and inm and (inm.strip() == "*" or any(part.strip().removeprefix("W/") == etag for part in inm.split(","))):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=cache_headers)
 
     return FileResponse(
@@ -284,3 +316,39 @@ def get_attachment_metadata(
     d = dict(row)
     d["file_url"] = f"/api/attachments/{d['attachment_id']}"
     return {"success": True, "data": d}
+
+
+@router.post("/{attachment_id}/playback")
+def start_playback(request: Request, attachment_id: int, response: Response,
+                   actor: dict = Depends(get_current_actor), db: Session = Depends(get_db)):
+    # Native video cannot attach a bearer header. Issue an HttpOnly grant scoped
+    # to this one file, with a unique path for concurrent players and accounts.
+    video = get_attachment(request, attachment_id, None, actor, db)
+    if not (video.media_type or "").startswith("video/"):
+        raise HTTPException(415, "Expected a video.")
+    claims = actor["claims"]
+    nonce = secrets.token_urlsafe(16)
+    path = f"/api/attachments/{attachment_id}/playback/{nonce}"
+    expires = min(int(claims["exp"]), int(time.time()) + 900)
+    ticket = jwt.encode({
+        "aud": path, "exp": expires,
+        "account": {key: claims.get(key) for key in ("role", "sub", "jti")},
+    }, get_signing_key(), algorithm=JWT_ALGORITHM)
+    response.set_cookie("media_grant", ticket, path=path, httponly=True,
+                        secure=request.url.scheme == "https", samesite="strict", max_age=900)
+    response.headers["Cache-Control"] = "no-store"
+    return {"path": path}
+
+
+@router.get("/{attachment_id}/playback/{nonce}")
+def stream_video(request: Request, attachment_id: int, nonce: str, db: Session = Depends(get_db)):
+    try:
+        grant = jwt.decode(request.cookies.get("media_grant", ""), get_signing_key(),
+                           algorithms=[JWT_ALGORITHM], audience=f"/api/attachments/{attachment_id}/playback/{nonce}",
+                           options={"require": ["exp", "account", "aud"]})
+    except jwt.PyJWTError:
+        raise HTTPException(401, "Playback expired. Reopen the video.")
+    actor = actor_from_verified_claims(db, grant["account"])
+    video = get_attachment(request, attachment_id, None, actor, db)
+    video.headers["Cache-Control"] = "private, no-store"
+    return video

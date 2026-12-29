@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { getStateMap, getNationalMap, nationalTeamGroups, groupTeamLocations } from "@/features/cohv-module/Supervisor/data/supervisorGeography.js";
@@ -1234,7 +1235,7 @@ export default function SupervisorMap({
                         >
                           <td style={{ padding: "10px 8px", borderBottom: "1px solid #f1f5f9" }}>
                             <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                              {vol.name || vol.volunteer_name}
+                              <VolunteerPhoto url={vol.photo_url} className="mr-2" />{vol.name || vol.volunteer_name}
                             </div>
                             {vol.designation && (
                               <div style={{ fontSize: "10.5px", color: "#64748b" }}>

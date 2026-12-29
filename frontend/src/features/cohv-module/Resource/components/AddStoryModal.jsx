@@ -32,7 +32,8 @@ export default function AddStoryModal({ onClose, onSubmit }) {
     m3_lbl: "",
   });
 
-  const handleSubmit = (e) => {
+  const [saving, setSaving] = useState(false);
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.title.trim()) return;
 
@@ -54,7 +55,9 @@ export default function AddStoryModal({ onClose, onSubmit }) {
       );
     }
 
-    onSubmit({
+    if (saving) return;
+    setSaving(true);
+    const saved = await onSubmit({
       title: formData.title.trim(),
       level: formData.level,
       loc: formData.loc.trim() || "Telangana · India",
@@ -66,7 +69,8 @@ export default function AddStoryModal({ onClose, onSubmit }) {
       attachments,
     });
 
-    onClose();
+    setSaving(false);
+    if (saved !== false) onClose();
   };
 
   return (
@@ -271,7 +275,7 @@ export default function AddStoryModal({ onClose, onSubmit }) {
               Cancel
             </button>
             <button
-              type="submit"
+              type="submit" disabled={saving}
               className="px-5 py-2 rounded-lg bg-[#0f766e] hover:bg-[#0b5951] text-white text-xs font-bold cursor-pointer border-0 shadow-xs"
             >
               Publish Story

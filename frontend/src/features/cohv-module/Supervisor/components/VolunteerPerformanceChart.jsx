@@ -1,3 +1,4 @@
+import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, {
   useEffect,
   useImperativeHandle,
@@ -710,6 +711,7 @@ const VolunteerPerformanceChart = React.forwardRef(function VolunteerPerformance
 
         {/* Dynamic Volunteer Selection Dropdown */}
         <div className="flex items-center gap-2">
+          <VolunteerPhoto url={volunteers?.find(v => String(v.id) === String(activeVolunteerId))?.photo_url} />
           <select
             className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400 cursor-pointer shadow-xs hover:border-slate-300 transition-colors"
             value={activeVolunteerId}

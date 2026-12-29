@@ -122,8 +122,10 @@ def serve_sample_media(code: str, filename: str, request: Request, db: Session =
 @router.get("/api/api/attachments/{attachment_id}", include_in_schema=False)
 @router.get("/api/api/attachments/{attachment_id}/download", include_in_schema=False)
 def serve_double_api_attachment(
+    request: Request,
     attachment_id: int,
+    size: str | None = None,
     actor: dict | None = Depends(get_attachment_actor),
     db: Session = Depends(get_db),
 ):
-    return get_attachment(attachment_id=attachment_id, actor=actor, db=db)
+    return get_attachment(request=request, size=size, attachment_id=attachment_id, actor=actor, db=db)

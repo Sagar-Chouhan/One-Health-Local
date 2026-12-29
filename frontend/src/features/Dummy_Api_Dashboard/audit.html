@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>User activity audit — SETU</title>
+  <link rel="icon" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/portal.css?v=13">
+  <link rel="stylesheet" href="assets/activity.css?v=2">
+</head>
+<body>
+<div id="shell-top" data-active="audit"></div>
+<main id="main" data-view="audit">
+  <header class="activity-heading"><div class="wrap">
+    <small>DEMO DATA &nbsp; · &nbsp; 01 OCT 2026 &nbsp; · &nbsp; IST</small>
+    <h1>User activity audit</h1>
+    <p>Sample sign-ins and record changes by department.</p>
+  </div></header>
+  <div class="wrap">
+    <section class="activity-panel" aria-label="User activity audit">
+      <form id="filters">
+        <label>Search<input type="search" placeholder="Name, role or record ID"></label>
+        <label>Department<select id="department"><option value="">All departments</option></select></label>
+        <label>Activity<select id="kind"><option value="">All</option></select></label>
+        <button type="reset">Reset</button>
+      </form>
+      <p id="count" role="status"></p>
+      <div class="activity-scroll" tabindex="0" role="region" aria-label="Scrollable records">
+        <table aria-label="User activity audit"><thead><tr id="columns"></tr></thead><tbody id="records"></tbody></table>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="shell-bottom"></div>
+<script src="assets/portal-shell.js?v=24"></script>
+<script src="assets/portal-data.js?v=8"></script>
+<script src="assets/activity.js?v=2"></script>
+</body>
+</html>

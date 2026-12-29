@@ -88,7 +88,7 @@ _SELECT_COLUMNS = """
 
 _JOINS = """
     FROM public.success_story s
-    JOIN public.volunteer_registration vr ON vr.volunteer_id = s.volunteer_id
+    JOIN public.volunteer_registration vr ON vr.volunteer_id = s.volunteer_id AND vr.status = 'ACTIVE'
 """
 
 

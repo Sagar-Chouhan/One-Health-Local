@@ -55,7 +55,7 @@ def create_activity(db: Session, volunteer_id: int, data: AwarenessActivityCreat
                 raise HTTPException(422, f"Department ID {did} is invalid or inactive.")
         if any(d.get("is_other") for d in departments) and not data.department_other:
             raise HTTPException(422, "department_other is required for the selected department.")
-    if data.client_ref:
+    if data.client_ref is not None:
         existing = repository.existing_by_client_ref(db, volunteer_id, data.client_ref)
         if existing:
             full_existing = repository.get_by_id(db, existing["awareness_id"])
@@ -103,6 +103,8 @@ def create_activity(db: Session, volunteer_id: int, data: AwarenessActivityCreat
         db.rollback()
         if saved_code:
             attachments.delete_files("awareness", saved_code)
+        if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "uq_awareness_client_ref":
+            raise HTTPException(409, "Record already exists.") from exc
         logger.warning("Awareness activity constraint failure: %s", exc)
         raise HTTPException(409, "Awareness activity conflicts with an existing record.") from exc
     except SQLAlchemyError as exc:

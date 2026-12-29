@@ -127,7 +127,7 @@ export function useReports() {
         const row = response.data.find((r) => r.referral_id === refId || r.referral_code === refCode);
         if (row) row.is_followed_up = true;
       }));
-      toast(`Referral ${refCode || refId} marked as followed up.`);
+      toast(`Referral ${refCode || refId} marked as followed up.`, "success");
     } catch (err) {
       toast(err.message || "Could not update referral");
     }
@@ -140,7 +140,7 @@ export function useReports() {
       const recordId = parseInt(parts.slice(1).join("-"), 10);
       await reportService.resolveDataQualityItem(recordType, recordId, "RETURNED");
       setResolvedIds((previous) => [...previous, id]);
-      toast(`Event ${eventCode || id} returned to volunteer for correction.`);
+      toast(`Event ${eventCode || id} returned to volunteer for correction.`, "success");
     } catch (err) {
       toast(err.message || "Action failed");
     }
@@ -153,7 +153,7 @@ export function useReports() {
       const recordId = parseInt(parts.slice(1).join("-"), 10);
       await reportService.resolveDataQualityItem(recordType, recordId, "VERIFIED");
       setResolvedIds((previous) => [...previous, id]);
-      toast(`Event ${eventCode || id} accepted and verified.`);
+      toast(`Event ${eventCode || id} accepted and verified.`, "success");
     } catch (err) {
       toast(err.message || "Action failed");
     }
@@ -171,12 +171,12 @@ export function useReports() {
           getSupervisorProfile(), reportService.getSupervisorSummary({ from_date: f, to_date: t }),
         ]);
         await reportService.exportPdf(f, t, profile, counts);
-        toast("Consolidated PDF report downloaded successfully.");
+        toast("Consolidated PDF report downloaded successfully.", "success");
         return;
       }
       const data = await reportService.fetchModuleReport(rt, f, t);
       await reportService.exportModulePdf(data);
-      toast(`${data.title} PDF report downloaded successfully.`);
+      toast(`${data.title} PDF report downloaded successfully.`, "success");
     } catch (err) {
       toast(err.message || "PDF export failed");
     }
@@ -194,12 +194,12 @@ export function useReports() {
           getSupervisorProfile(), reportService.getSupervisorSummary({ from_date: f, to_date: t }),
         ]);
         reportService.exportExcel(f, t, profile, counts);
-        toast("Consolidated Excel (CSV) report downloaded successfully.");
+        toast("Consolidated Excel (CSV) report downloaded successfully.", "success");
         return;
       }
       const data = await reportService.fetchModuleReport(rt, f, t);
       reportService.exportModuleExcel(data);
-      toast(`${data.title} Excel (CSV) report downloaded successfully.`);
+      toast(`${data.title} Excel (CSV) report downloaded successfully.`, "success");
     } catch (err) {
       toast(err.message || "Excel export failed");
     }

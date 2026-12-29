@@ -17,6 +17,19 @@ def private_response(response: Response):
 router = APIRouter(prefix='/api/district', tags=['District Nodal'], dependencies=[Depends(private_response)])
 CurrentDistrict = Annotated[DistrictProfile, Depends(get_current_district)]
 Service = Annotated[DistrictService, Depends(get_district_service)]
+
+
+@router.get('/me/alert-notifications')
+def alert_notifications(account: CurrentDistrict, service: Service, preview: bool = False):
+    return service.alert_notifications(account, preview=preview)
+
+
+@router.post('/me/alert-notifications/{escalation_id}/clear')
+def clear_alert_notification(account: CurrentDistrict, service: Service, escalation_id: int, report: bool = False):
+    service.clear_alert_notification(account, escalation_id, report)
+    return {'ok': True}
+
+
 def get_period(from_date: date | None = None, to_date: date | None = None) -> DistrictPeriod:
     if from_date and to_date and from_date > to_date:
         raise HTTPException(422, 'From date cannot be after To date.')

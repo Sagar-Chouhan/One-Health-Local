@@ -21,6 +21,14 @@ class GeographicService:
     def summary(self, scope, period):
         return self.queries.summary(self.db, scope, **self._dates(period))
 
+    def alert_notifications(self, scope, preview=False):
+        kind = self._scope_name(scope).upper() + '_NODAL'
+        return self.queries.alert_notifications(self.db, scope.admin_id, kind, scope=scope, preview=preview)
+
+    def clear_alert_notification(self, scope, escalation_id, report=False):
+        kind = self._scope_name(scope).upper() + '_NODAL'
+        self.queries.clear_alert_notification(self.db, scope.admin_id, kind, escalation_id, report)
+
     def supervisor_performance(self, scope, period):
         return self.queries.supervisors(self.db, scope, **self._dates(period))
 

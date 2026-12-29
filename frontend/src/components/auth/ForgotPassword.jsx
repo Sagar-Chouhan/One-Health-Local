@@ -1,3 +1,4 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiPost } from "@/lib/api.js";
@@ -5,6 +6,7 @@ import { Icon } from "@/lib/icons.jsx";
 import { ShellBottom, ShellTop } from "@/shell/Shell.jsx";
 
 export default function ForgotPassword() {
+  const toast = useToast();
   const navigate = useNavigate();
   const [login, setLogin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,6 +24,7 @@ export default function ForgotPassword() {
     setBusy(true);
     try {
       const res = await apiPost("/api/auth/request-pin-reset", { login: login.trim() });
+      toast("Reset request submitted successfully.", "success");
       setSent(true);
       if (res?.message) setError("");
     } catch (reason) {

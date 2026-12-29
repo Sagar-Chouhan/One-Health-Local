@@ -1,8 +1,10 @@
+import { useToast } from "@/shell/ToastContext.jsx";
 import React, { useEffect, useState } from "react";
 import { apiAuthGet, apiAuthPost } from "@/lib/api.js";
 import AttachmentUpload from "@/components/common/AttachmentUpload.jsx";
 
 export default function EventReportModal({ onClose, onSuccess }) {
+  const toast = useToast();
   const [formData, setFormData] = useState({
     title: "",
     event_type: "ZOONOTIC_SUSPECT",
@@ -61,6 +63,7 @@ export default function EventReportModal({ onClose, onSuccess }) {
       attachments.documents.forEach((f) => fd.append("documents", f));
 
       const res = await apiAuthPost("/api/events", fd);
+      toast("Event report submitted successfully.", "success");
       onSuccess?.(res);
       onClose();
     } catch (err) {

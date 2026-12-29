@@ -4,6 +4,8 @@ from datetime import date
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
+from app.common import geographic_repository
+
 from app.common import alert_mailer
 from app.database.session import get_db
 from app.master_module.departments import repository as departments
@@ -103,6 +105,18 @@ def my_team_registrations(
 ):
     """Volunteers reporting to the signed-in supervisor, for the Approvals queue."""
     return repository.team_registrations(db, supervisor_id)
+
+
+@router.get("/me/registrations/{volunteer_id}")
+def my_registration_detail(
+    volunteer_id: int = Path(gt=0),
+    supervisor_id: int = Depends(get_current_supervisor_id),
+    db: Session = Depends(get_db),
+):
+    detail = repository.registration_detail(db, supervisor_id, volunteer_id)
+    if detail is None:
+        raise HTTPException(404, "Volunteer not found on your team.")
+    return detail
 
 
 @router.post(
@@ -233,6 +247,30 @@ def my_module_report(
     )
 
 
+@router.get("/me/alert-notifications")
+def alert_notifications(
+    preview: bool = False,
+    supervisor_id: int = Depends(get_current_supervisor_id),
+    db: Session = Depends(get_db),
+):
+    return geographic_repository.alert_notifications(db, supervisor_id, "INTER_DEPARTMENT", preview=preview)
+
+
+@router.post("/me/alert-notifications/{escalation_id}/clear")
+def clear_alert_notification(
+    escalation_id: int,
+    report: bool = False,
+    submission: bool = False,
+    supervisor_id: int = Depends(get_current_supervisor_id),
+    db: Session = Depends(get_db),
+):
+    if submission:
+        repository.clear_submission(db, supervisor_id, escalation_id)
+    else:
+        geographic_repository.clear_alert_notification(db, supervisor_id, "INTER_DEPARTMENT", escalation_id, report)
+    return {"ok": True}
+
+
 @router.get("/me/alerts", response_model=list[AlertRow])
 def my_team_alerts(
     supervisor_id: int = Depends(get_current_supervisor_id),
@@ -263,6 +301,18 @@ def alert_escalation_targets(
     if data is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Alert not found in your queue.")
     return data
+
+
+@router.get("/me/alerts/{alert_id}/details")
+def my_alert_detail(
+    alert_id: int = Path(gt=0),
+    supervisor_id: int = Depends(get_current_supervisor_id),
+    db: Session = Depends(get_db),
+):
+    detail = repository.get_alert_detail(db, supervisor_id, alert_id)
+    if detail is None:
+        raise HTTPException(404, "Alert not found.")
+    return detail
 
 
 @router.get("/me/alerts/{alert_id}/history", response_model=list[AlertEscalationHistoryItem])

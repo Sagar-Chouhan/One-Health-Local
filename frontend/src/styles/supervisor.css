@@ -97,7 +97,7 @@ a.kpi-link .kinfo{cursor:help}
 .registration-table th:first-child { width:25% }
 .registration-table th:nth-child(3) { width:17% }
 .registration-table th:nth-child(4) { width:14% }
-.registration-table th:last-child { width:max(240px, 20%); text-align:center }
+.registration-table th:last-child { width:max(290px, 24%); text-align:center }
 .registration-table .acts { justify-content:center }
 .registration-table .who, .registration-table td:nth-child(2) { overflow-wrap:anywhere }
 .registration-table .who-i { flex-shrink:0 }

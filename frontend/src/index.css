@@ -48,3 +48,9 @@ button:focus,
   text-decoration: none !important;
 }
 
+
+/* Legacy tables also set alignment inline. */
+table thead th, table th[scope="col"], [role="columnheader"] {
+  text-align: center !important;
+  vertical-align: middle;
+}

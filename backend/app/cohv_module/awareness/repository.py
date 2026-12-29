@@ -116,7 +116,7 @@ def list_page(db: Session, volunteer_id: int, filters: dict[str, Any]) -> tuple[
     direction = "ASC" if filters["sort_order"] == "asc" else "DESC"
     joins = """
         FROM public.awareness_activity a
-        JOIN public.volunteer_registration vr ON vr.volunteer_id = a.volunteer_id
+        JOIN public.volunteer_registration vr ON vr.volunteer_id = a.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.awareness_activity_master aam ON aam.awareness_activity_id = a.awareness_activity_id
         JOIN public.v_village_hierarchy vh ON vh.village_lgd_code = a.village_lgd_code
     """
@@ -193,7 +193,7 @@ def list_all(
                    a.verification_status, a.captured_at, a.created_at
             FROM public.awareness_activity a
             JOIN public.volunteer_registration vr
-              ON vr.volunteer_id = a.volunteer_id
+              ON vr.volunteer_id = a.volunteer_id AND vr.status = 'ACTIVE'
             JOIN public.awareness_activity_master aam
               ON aam.awareness_activity_id = a.awareness_activity_id
             JOIN public.v_village_hierarchy vh
@@ -256,7 +256,7 @@ def get_by_id(db: Session, awareness_id: int) -> dict[str, Any] | None:
                 a.created_at
             FROM public.awareness_activity a
             JOIN public.volunteer_registration vr
-              ON vr.volunteer_id = a.volunteer_id
+              ON vr.volunteer_id = a.volunteer_id AND vr.status = 'ACTIVE'
             JOIN public.awareness_activity_master aam
               ON aam.awareness_activity_id = a.awareness_activity_id
             JOIN public.v_village_hierarchy vh
