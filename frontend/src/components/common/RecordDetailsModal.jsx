@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import AttachmentViewer from "./AttachmentViewer.jsx";
 import { useApiQuery } from "@/store/api.js";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
-import { formatDateCell, formatDateDMY } from "@/lib/dateFormat.js";
+import { formatSubmissionTime, formatDateCell, formatDateDMY } from "@/lib/dateFormat.js";
 
 // Keys we never show as a generic field (internal, shown elsewhere, or replaced
 // by a resolved *_name field). Any key ending in `_id` is also hidden unless
@@ -240,10 +240,9 @@ export default function RecordDetailsModal({ record, onClose }) {
   const type = record.type_label || src.record_type || "Record Details";
   const volunteer = src.volunteer_name || record.volunteer_name || "—";
   const village = src.village_name || record.village_name || src.location_text || src.venue || "—";
-  const date =
-    src.event_date || src.activity_date || src.sample_date || src.referral_date ||
-    src.training_date || src.story_date || src.meeting_date ||
-    record.captured_at || src.captured_at || record.created_at || "—";
+  const captured = src.captured_at || record.captured_at;
+  const synced = src.created_at || record.created_at;
+  const delayed = Date.parse(synced) - Date.parse(captured) > 120000;
   const status = src.verification_status || record.verification_status || "—";
   const attachments = (detail && detail.attachments) || record.attachments || [];
 
@@ -318,8 +317,9 @@ export default function RecordDetailsModal({ record, onClose }) {
               <span className="font-semibold text-slate-900 block truncate" title={village}>{village}</span>
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">Date</span>
-              <span className="font-semibold text-slate-900 block">{formatDateDMY(date)}</span>
+              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">Submitted on</span>
+              <span className="font-semibold text-slate-900 block">{formatSubmissionTime(captured || synced)}</span>
+              {delayed && <span className="text-xs text-slate-500">Synced on {formatSubmissionTime(synced)}</span>}
             </div>
             <div className="min-w-0">
               <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 block mb-1">Status</span>

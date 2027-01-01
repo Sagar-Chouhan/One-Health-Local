@@ -4,6 +4,7 @@ import json
 from typing import Any, Literal
 
 from fastapi import UploadFile
+from pydantic import AwareDatetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -184,6 +185,7 @@ def _extract_alias_scalar_int(
 class AwarenessActivityCreate(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
+    captured_at: AwareDatetime | None = None
     client_ref: str | None = Field(default=None, min_length=1, max_length=64)
     device_id: str | None = Field(default=None, min_length=1, max_length=50)
     awareness_activity_id: int = Field(gt=0, le=32767)
@@ -587,7 +589,7 @@ class AwarenessListQuery(BaseModel):
     verification_status: VerificationStatus | None = None
     from_date: date | None = None
     to_date: date | None = None
-    sort_by: Literal["activity_date", "created_at"] = "activity_date"
+    sort_by: Literal["captured_at", "activity_date", "created_at"] = "captured_at"
     sort_order: Literal["asc", "desc"] = "desc"
 
     @model_validator(mode="after")

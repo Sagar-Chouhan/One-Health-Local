@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import UploadFile
+from pydantic import AwareDatetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.master_module.lookups.schemas import (
@@ -33,7 +34,7 @@ class SampleSupportCreate(BaseModel):
     longitude: Decimal | None = Field(default=None, ge=-180, le=180, decimal_places=6)
     gps_accuracy_m: int | None = Field(default=None, ge=0)
     gps_unavailable_reason: str | None = Field(default=None, max_length=200)
-    captured_at: datetime | None = None
+    captured_at: AwareDatetime | None = None
     photos: list[Any] = Field(default_factory=list)
     videos: list[Any] = Field(default_factory=list)
     documents: list[Any] = Field(default_factory=list)
@@ -215,7 +216,7 @@ class SampleSupportListQuery(BaseModel):
     verification_status: Status | None = None
     from_date: date | None = None
     to_date: date | None = None
-    sort_by: Literal["sample_date", "created_at"] = "sample_date"
+    sort_by: Literal["captured_at", "sample_date", "created_at"] = "captured_at"
     sort_order: Literal["asc", "desc"] = "desc"
 
     @model_validator(mode="after")

@@ -6,7 +6,6 @@ import DistrictPage from "@/features/district-module/components/DistrictPage.jsx
 import AtAGlanceTiles from "@/features/cohv-module/Supervisor/components/AtAGlanceTiles.jsx";
 import DataMapSection from "@/features/cohv-module/Supervisor/components/DataMapSection.jsx";
 import PerformanceKPIs from "@/features/cohv-module/Supervisor/components/PerformanceKPIs.jsx";
-import ApprovalsReportsJump from "@/features/cohv-module/Supervisor/components/ApprovalsReportsJump.jsx";
 import VolunteerPerformanceChart from "@/features/cohv-module/Supervisor/components/VolunteerPerformanceChart.jsx";
 import { getSupervisorGeoData, normalizeSupervisorVolunteers } from "@/features/cohv-module/Supervisor/service.js";
 
@@ -48,6 +47,5 @@ export default function DistrictDashboard() {
       <VolunteerPerformanceChart entityLabel="Supervisor" detectOutliers={false} volunteers={supervisorRows} shownMetrics={metrics} onToggleMetric={toggleMetric} isLoading={supervisors.isLoading} error={supervisors.error?.message} onRetry={supervisors.refetch} />
     </section>
     <section className="sup-section"><div className="sec-h"><h2>Performance &amp; KPIs</h2><span>District totals across all departments</span></div><PerformanceKPIs summary={summary.data} /></section>
-    <section className="sup-section"><div className="sec-h"><h2>Approvals &amp; Reports</h2><span>District registration, alert and verification status</span></div><ApprovalsReportsJump approvalsPath="/district-approvals" reportsPath="/district-reports" /></section>
   </DistrictPage>;
 }

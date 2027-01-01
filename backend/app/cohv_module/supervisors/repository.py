@@ -1667,7 +1667,7 @@ def team_verifications(db: Session, supervisor_id: int) -> list[dict[str, Any]]:
     _attach_verification_log_meta(db, supervisor_id, items)
 
     # sort overall by captured_at / created_at desc
-    items.sort(key=lambda x: str(x.get("captured_at") or x.get("created_at") or ""), reverse=True)
+    items.sort(key=lambda x: x.get("captured_at") or x["created_at"], reverse=True)
 
     # Attach attachments, photos, videos, documents to each verification item
     from app.common import attachments

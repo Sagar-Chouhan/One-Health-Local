@@ -77,6 +77,8 @@ def db():
                 extra += ', title TEXT, location_text TEXT, one_health_issue TEXT, situation TEXT, action_taken TEXT, outcome TEXT'
             conn.execute(text(f'''CREATE TABLE public.{table} (
                 {pk} INTEGER, {code} TEXT, volunteer_id INTEGER, {date_col} TEXT,
+                captured_at TEXT DEFAULT '2026-12-19T08:50:12.345Z',
+                created_at TEXT DEFAULT '2026-12-20T08:50:12Z',
                 verification_status TEXT {extra})'''))
             for vid in (1, 2, 3):
                 conn.execute(text(f'''INSERT INTO public.{table}
@@ -314,3 +316,17 @@ def test_nohm_account_management_has_no_geographic_mapping():
         with pytest.raises(HTTPException) as error:
             _check_scope(database, {'role_id': 6, 'email': 'nohm-officer', 'state_lgd_code': 10})
         assert error.value.status_code == 422
+
+
+@pytest.mark.parametrize("resource", ["volunteers", "registrations", "verifications", "alerts", "stories"])
+def test_common_list_filters(client, db, resource):
+    db.execute(text("UPDATE public.volunteer_registration SET department_id = 8 WHERE volunteer_id = 3"))
+    db.execute(text("UPDATE public.alert SET department_id = 8 WHERE volunteer_id = 3"))
+    path = "/api/nohm/me/" + resource
+    params = dict(filter_state=20, filter_district=200, filter_department=8, q="v3", page_size=1)
+    result = client.get(path, params=params).json()
+    assert result["total"] >= 1
+    assert len(result["data"]) == 1
+    assert client.get(path, params={**params, "filter_department": 9}).json()["total"] == 0
+    assert client.get(path, params={**params, "state_lgd_code": 10}).json()["total"] == 0
+    assert client.get(path, params={**params, "q": "%"}).json()["total"] == 0

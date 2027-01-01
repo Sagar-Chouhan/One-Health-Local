@@ -253,6 +253,29 @@ export default function MasterRecordDialog({ master, action, working, error, onC
   const wideForm = ["volunteer_registration", "cohv_supervisor", "master_admin_account"].includes(master.name);
   const fields = creating ? master.create_fields : master.fields;
   const [validationError, setValidationError] = useState("");
+  const [photo, setPhoto] = useState("");
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+
+  function choosePhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = "";
+    setPhotoError("");
+    setPhoto("");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
+      setPhotoError("Choose a JPEG, PNG or WebP image up to 5 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    setReadingPhoto(true);
+    reader.onload = () => setPhoto(reader.result);
+    reader.onerror = () => setPhotoError("Could not read this image.");
+    reader.onloadend = () => setReadingPhoto(false);
+    reader.readAsDataURL(file);
+  }
+
   const superAdminRole = master.name === "master_admin_account" && record?.role_code === "SUPER_ADMIN";
   const locked = (name) => (name === "is_active" && record?.status_locked) || (name === "role_id" && superAdminRole);
 
@@ -268,6 +291,7 @@ export default function MasterRecordDialog({ master, action, working, error, onC
       onSubmit({});
       return;
     }
+    if (readingPhoto || photoError) return;
     const form = new FormData(event.currentTarget);
     const requiredField = fields.find((field) => {
       if (!field.required || locked(field.name)) return false;
@@ -284,6 +308,7 @@ export default function MasterRecordDialog({ master, action, working, error, onC
       .filter(({ name }) => !locked(name))
       .map((field) => [field.name, fieldValue(form, field)])
       .filter(([name, value]) => creating ? value !== null : (!["pin", "password"].includes(name) || value !== null) && !sameValue(record[name], value));
+    if (photo) next.push(["photo", photo]);
     onSubmit(Object.fromEntries(next));
   }
 
@@ -300,7 +325,7 @@ export default function MasterRecordDialog({ master, action, working, error, onC
     >
       <header className="border-b border-slate-200 px-5 py-4 sm:px-7">
         <h3 id="master-record-title" className="text-xl font-bold tracking-tight text-slate-900">
-          {master.name === "volunteer_registration" && record?.photo_path &&
+          {deleting && master.name === "volunteer_registration" && record?.photo_path &&
             <VolunteerPhoto url={`/api/uploads/${record.photo_path}`} className="mr-2" />}
           {actionLabel} {master.label} record
         </h3>
@@ -321,6 +346,29 @@ export default function MasterRecordDialog({ master, action, working, error, onC
             disabled={working}
             className={`grid content-start gap-4 px-5 py-5 sm:px-7 ${wideForm ? "sm:grid-cols-2" : ""}`}
           >
+            {!creating && master.name === "volunteer_registration" && (
+              <div className="col-span-full flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                {photo ? (
+                  <img src={photo} alt="New volunteer photo" className="h-20 w-20 rounded-xl object-cover"
+                    onError={() => { setPhoto(""); setPhotoError("Choose a valid image."); }} />
+                ) : (
+                  <VolunteerPhoto large url={record.photo_path ? `/api/uploads/${record.photo_path}` : null}
+                    fallback={<span className="text-sm text-slate-500">No photo</span>} />
+                )}
+                <div className="min-w-0 flex-1">
+                  <label className="block text-sm font-semibold">
+                    Volunteer photo
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={readingPhoto}
+                      className="mt-2 block w-full text-xs text-transparent file:cursor-pointer file:rounded-lg file:bg-[#802b48] file:px-3 file:py-2 file:text-white"
+                      onChange={choosePhoto} />
+                  </label>
+                  <p className="mt-1 text-xs text-slate-600">JPEG, PNG or WebP up to 5 MB</p>
+                  {photoError && <p role="alert" className="text-sm text-red-700">{photoError}</p>}
+                  {(photo || photoError) && <button type="button" className="mt-2 text-sm underline"
+                    onClick={() => { setPhoto(""); setPhotoError(""); }}>Reset photo</button>}
+                </div>
+              </div>
+            )}
             {fields.map((field) => {
               const fieldLabel = field.label || (field.name === "is_active" ? "Status" : field.name === "department_id" ? "Department Name" : label(field.name));
               const fieldId = `master-field-${field.name}`;
@@ -358,7 +406,7 @@ export default function MasterRecordDialog({ master, action, working, error, onC
         )}
         <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50/80 px-5 py-4 sm:px-7">
           <button type="button" disabled={working} onClick={onClose} className={buttonStyle}>Cancel</button>
-          <button type="submit" disabled={working} className={deleting ? dangerStyle : primaryStyle}>
+          <button type="submit" disabled={working || readingPhoto || Boolean(photoError)} className={deleting ? dangerStyle : primaryStyle}>
             {deleting ? (working ? "Deleting…" : "Delete") : (working ? "Saving…" : "Save")}
           </button>
         </div>

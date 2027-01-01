@@ -14,7 +14,6 @@ const AtAGlanceTiles = React.memo(function AtAGlanceTiles({ summary, teamMetric,
             <Icon name="users" className="card-ico" />
             <span>{teamMetric?.label || "COHVs supervised"}</span>
           </div>
-          <Icon name="info" className="info-ico" />
         </div>
         <div className="card-val">{(teamMetric ? teamMetric.value : s.active_count) ?? "—"}</div>
         <div className="card-sub">{teamMetric?.description || "In your team"}</div>
@@ -30,7 +29,6 @@ const AtAGlanceTiles = React.memo(function AtAGlanceTiles({ summary, teamMetric,
             <Icon name="clock" className="card-ico" />
             <span>Awaiting verification</span>
           </div>
-          <Icon name="info" className="info-ico" />
         </div>
         <div className="card-val">{s.awaiting_verification ?? "—"}</div>
         <div className="card-sub">Records to verify</div>
@@ -46,7 +44,6 @@ const AtAGlanceTiles = React.memo(function AtAGlanceTiles({ summary, teamMetric,
             <Icon name="siren" className="card-ico" />
             <span>Open alerts</span>
           </div>
-          <Icon name="info" className="info-ico" />
         </div>
         <div className="card-val">{s.open_alerts ?? "—"}</div>
         <div className="card-sub">
@@ -73,7 +70,6 @@ const AtAGlanceTiles = React.memo(function AtAGlanceTiles({ summary, teamMetric,
             <Icon name="shield-check" className="card-ico" />
             <span>Pending COHV approvals</span>
           </div>
-          <Icon name="info" className="info-ico" />
         </div>
         <div className="card-val">{s.pending_approvals ?? "—"}</div>
         <div className="card-sub">Pending COHV approvals</div>
@@ -89,7 +85,6 @@ const AtAGlanceTiles = React.memo(function AtAGlanceTiles({ summary, teamMetric,
             <Icon name="share" className="card-ico" />
             <span>Referrals to follow up</span>
           </div>
-          <Icon name="info" className="info-ico" />
         </div>
         <div className="card-val">{s.referrals_followup ?? "—"}</div>
         <div className="card-sub">Awaiting follow-up</div>

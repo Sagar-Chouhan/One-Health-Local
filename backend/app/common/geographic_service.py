@@ -8,6 +8,15 @@ from app.common import geographic_repository as repository
 from app.district_module.schemas import DistrictPeriod
 
 
+class ListFilters:
+    def __init__(self, q: str = "", filter_state: int | None = None,
+                 filter_district: int | None = None, filter_department: int | None = None):
+        self.q = q.strip()
+        self.state = filter_state
+        self.district = filter_district
+        self.department = filter_department
+
+
 class GeographicService:
     def __init__(self, db: Session, *, queries=repository, report_builder=reporting):
         self.db = db
@@ -53,10 +62,10 @@ class GeographicService:
         if not self.queries.find_supervisor(self.db, scope, supervisor_id):
             raise HTTPException(404, f"Supervisor not found in your {self._scope_name(scope)}.")
 
-    def volunteers(self, scope, period, *, page=1, page_size=25, supervisor_id=None, status=None):
+    def volunteers(self, scope, period, *, page=1, page_size=25, supervisor_id=None, status=None, filters=None):
         if supervisor_id:
             self._require_supervisor(scope, supervisor_id)
-        return self.queries.volunteers(self.db, scope, page=page, page_size=page_size,
+        return self.queries.volunteers(self.db, scope, page=page, page_size=page_size, filters=filters,
                                        supervisor_id=supervisor_id, status=status, **self._dates(period))
 
     def volunteer(self, scope, period, volunteer_id):
@@ -65,16 +74,16 @@ class GeographicService:
             raise HTTPException(404, f"Volunteer not found in your {self._scope_name(scope)}.")
         return result['data'][0]
 
-    def registrations(self, scope, *, page, page_size, status=None):
-        return self.queries.volunteers(self.db, scope, page=page, page_size=page_size, status=status)
+    def registrations(self, scope, *, page, page_size, status=None, filters=None):
+        return self.queries.volunteers(self.db, scope, page=page, page_size=page_size, filters=filters, status=status)
 
-    def alerts(self, scope, period, *, page, page_size):
-        return self.queries.alerts(self.db, scope, page=page, page_size=page_size, **self._dates(period))
+    def alerts(self, scope, period, *, page, page_size, filters=None):
+        return self.queries.alerts(self.db, scope, page=page, page_size=page_size, filters=filters, **self._dates(period))
 
-    def verifications(self, scope, period, *, page, page_size, record_type=None):
+    def verifications(self, scope, period, *, page, page_size, record_type=None, filters=None):
         if record_type is not None and record_type not in self.queries.RECORDS:
             raise HTTPException(422, 'Unsupported record type.')
-        return self.queries.records(self.db, scope, page=page, page_size=page_size,
+        return self.queries.records(self.db, scope, page=page, page_size=page_size, filters=filters,
                                     record_type=record_type, **self._dates(period))
 
     def report(self, scope, period, report_type):
@@ -93,8 +102,8 @@ class GeographicService:
         result[self._scope_name(scope)] = scope.model_dump()
         return result
 
-    def stories(self, scope, *, page, page_size):
-        return self.queries.stories(self.db, scope, page=page, page_size=page_size)
+    def stories(self, scope, *, page, page_size, filters=None):
+        return self.queries.stories(self.db, scope, page=page, page_size=page_size, filters=filters)
 
 
 def get_geographic_service(db: Session = Depends(get_db)) -> GeographicService:

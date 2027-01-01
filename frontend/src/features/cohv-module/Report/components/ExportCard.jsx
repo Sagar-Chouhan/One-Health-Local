@@ -1,11 +1,11 @@
 import React from "react";
 
-export default function ExportCard({ type, title, onExport }) {
+export default function ExportCard({ type, title, onExport, disabled }) {
   const isPdf = type === "pdf";
 
   return (
     <button
-      type="button"
+      type="button" disabled={disabled}
       className={`card rep-export-card ${isPdf ? "pdf-card" : "excel-card"}`}
       onClick={onExport}
       aria-label={title}

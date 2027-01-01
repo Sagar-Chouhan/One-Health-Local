@@ -102,8 +102,8 @@ export default function ConsolidatedReportsTab({
             Showing <strong>{searchedLabel}</strong> for {formatDateDMY(searched.fromDate)} to {formatDateDMY(searched.toDate)}. Download below.
           </p>
           <div className="rep-exports-grid">
-            <ExportCard type="pdf" title="Export PDF" onExport={onExportPdf} />
-            <ExportCard type="excel" title="Export Excel" onExport={onExportExcel} />
+            <ExportCard disabled={working} type="pdf" title="Export PDF" onExport={onExportPdf} />
+            <ExportCard disabled={working} type="excel" title="Export Excel" onExport={onExportExcel} />
           </div>
         </>
       ) : (

@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
+from app.common.geographic_service import ListFilters
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 
 from app.auth.state import get_current_state
@@ -74,10 +75,10 @@ def supervisor_details(state: CurrentState, service: Service, period: Period, su
 @router.get('/me/team', response_model=VolunteerPage)
 @router.get('/me/volunteers', response_model=VolunteerPage)
 def list_volunteers(
-    state: CurrentState, service: Service, period: Period, page: Page = 1, page_size: PageSize = 25,
+    state: CurrentState, service: Service, filters: Annotated[ListFilters, Depends()], period: Period, page: Page = 1, page_size: PageSize = 25,
     supervisor_id: int | None = Query(default=None, gt=0), status: VolunteerStatus | None = None,
 ):
-    return service.volunteers(state, period, page=page, page_size=page_size, supervisor_id=supervisor_id, status=status)
+    return service.volunteers(state, period, page=page, page_size=page_size, supervisor_id=supervisor_id, status=status, filters=filters)
 
 
 @router.get('/me/volunteers/{volunteer_id}', response_model=DistrictVolunteer)
@@ -86,21 +87,21 @@ def volunteer_details(state: CurrentState, service: Service, period: Period, vol
 
 
 @router.get('/me/registrations', response_model=VolunteerPage)
-def registrations(state: CurrentState, service: Service, page: Page = 1, page_size: PageSize = 25, status: VolunteerStatus | None = None):
-    return service.registrations(state, page=page, page_size=page_size, status=status)
+def registrations(state: CurrentState, service: Service, filters: Annotated[ListFilters, Depends()], page: Page = 1, page_size: PageSize = 25, status: VolunteerStatus | None = None):
+    return service.registrations(state, page=page, page_size=page_size, status=status, filters=filters)
 
 
 @router.get('/me/alerts')
-def alerts(state: CurrentState, service: Service, period: Period, page: Page = 1, page_size: PageSize = 25):
-    return service.alerts(state, period, page=page, page_size=page_size)
+def alerts(state: CurrentState, service: Service, filters: Annotated[ListFilters, Depends()], period: Period, page: Page = 1, page_size: PageSize = 25):
+    return service.alerts(state, period, page=page, page_size=page_size, filters=filters)
 
 
 @router.get('/me/verifications', response_model=RecordPage)
 def verifications(
-    state: CurrentState, service: Service, period: Period, page: Page = 1, page_size: PageSize = 25,
+    state: CurrentState, service: Service, filters: Annotated[ListFilters, Depends()], period: Period, page: Page = 1, page_size: PageSize = 25,
     record_type: str | None = None,
 ):
-    return service.verifications(state, period, page=page, page_size=page_size, record_type=record_type)
+    return service.verifications(state, period, page=page, page_size=page_size, record_type=record_type, filters=filters)
 
 
 @router.get('/me/reports/{report_type}')
@@ -109,5 +110,5 @@ def module_report(state: CurrentState, service: Service, period: Period, report_
 
 
 @router.get('/me/stories')
-def state_stories(state: CurrentState, service: Service, page: Page = 1, page_size: PageSize = 12):
-    return service.stories(state, page=page, page_size=page_size)
+def state_stories(state: CurrentState, service: Service, filters: Annotated[ListFilters, Depends()], page: Page = 1, page_size: PageSize = 12):
+    return service.stories(state, page=page, page_size=page_size, filters=filters)

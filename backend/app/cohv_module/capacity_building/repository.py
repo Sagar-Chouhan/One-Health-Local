@@ -6,6 +6,7 @@ Uses SQLAlchemy parameterized queries to prevent SQL injection and ensure maximu
 """
 
 from typing import Any
+from app.common.capture_time import CAPTURE_TIME_SQL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -50,7 +51,7 @@ def insert_training_imparted(
 ) -> int:
     """Insert a new training imparted record and return its primary key."""
     query = text(
-        """
+        f"""
         INSERT INTO public.training_imparted (
             volunteer_id,
             client_ref,
@@ -73,7 +74,7 @@ def insert_training_imparted(
             :duration,
             :remarks,
             :description,
-            COALESCE(:captured_at, clock_timestamp()),
+            {CAPTURE_TIME_SQL},
             'SUBMITTED'
         )
         RETURNING training_imparted_id, training_imparted_code
@@ -210,7 +211,7 @@ def list_training_imparted(
         JOIN public.volunteer_registration vr ON vr.volunteer_id = ti.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.training_master tm ON tm.training_id = ti.training_id
         WHERE {where_clause}
-        ORDER BY ti.training_date DESC, ti.training_imparted_id DESC
+        ORDER BY ti.captured_at DESC, ti.training_imparted_id DESC
         LIMIT :limit OFFSET :offset
         """
     )
@@ -247,7 +248,7 @@ def insert_training_attended(
 ) -> int:
     """Insert a new training attended record and return its primary key."""
     query = text(
-        """
+        f"""
         INSERT INTO public.training_attended (
             volunteer_id,
             client_ref,
@@ -272,7 +273,7 @@ def insert_training_attended(
             :key_points,
             :description,
             :certificate_issued,
-            COALESCE(:captured_at, clock_timestamp()),
+            {CAPTURE_TIME_SQL},
             'SUBMITTED'
         )
         RETURNING training_attended_id, training_attended_code
@@ -416,7 +417,7 @@ def list_training_attended(
         JOIN public.volunteer_registration vr ON vr.volunteer_id = ta.volunteer_id AND vr.status = 'ACTIVE'
         JOIN public.training_master tm ON tm.training_id = ta.training_id
         WHERE {where_clause}
-        ORDER BY ta.training_date DESC, ta.training_attended_id DESC
+        ORDER BY ta.captured_at DESC, ta.training_attended_id DESC
         LIMIT :limit OFFSET :offset
         """
     )

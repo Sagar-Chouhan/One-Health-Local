@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.common.capture_time import CAPTURE_TIME_SQL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -139,7 +140,7 @@ def list_event_reports_page(
         params["volunteer_id"] = filters["volunteer_id"]
 
     where = " AND ".join(conditions)
-    sort_column = {"event_date": "e.event_date", "created_at": "e.created_at"}[
+    sort_column = {"captured_at": "e.captured_at", "event_date": "e.event_date", "created_at": "e.created_at"}[
         filters["sort_by"]
     ]
     direction = "ASC" if filters["sort_order"] == "asc" else "DESC"
@@ -161,7 +162,7 @@ def list_event_reports_page(
                    e.event_type_id, etm.event_type_name,
                    e.population_type_id, ptm.population_type_name,
                    e.subcategory_id, psm.subcategory_name,
-                   e.event_date, e.verification_status, e.created_at
+                   e.event_date, e.captured_at, e.verification_status, e.created_at
             {from_sql}
             JOIN public.event_type_master etm ON etm.event_type_id = e.event_type_id
             LEFT JOIN public.population_type_master ptm ON ptm.population_type_id = e.population_type_id
@@ -181,9 +182,9 @@ def list_event_reports_page(
 def insert_event(db: Session, params: dict) -> dict[str, Any]:
     return db.execute(
         text(
-            """
+            f"""
             INSERT INTO public.event_report (
-                volunteer_id, client_ref, device_id,
+                volunteer_id, client_ref, captured_at, device_id,
                 event_type_id, event_type_other, sector_code,
                 event_date, event_time, village_lgd_code, is_out_of_area,
                 purpose_of_visit, location_type, total_visits,
@@ -192,7 +193,7 @@ def insert_event(db: Session, params: dict) -> dict[str, Any]:
                 referral_generated, alert_generated, follow_up_required,
                 latitude, longitude, gps_accuracy_m, gps_unavailable_reason
             ) VALUES (
-                :volunteer_id, :client_ref, :device_id,
+                :volunteer_id, :client_ref, {CAPTURE_TIME_SQL}, :device_id,
                 :event_type_id, :event_type_other, :sector_code,
                 :event_date, :event_time, :village_lgd_code, :is_out_of_area,
                 :purpose_of_visit, :location_type, :total_visits,

@@ -1,5 +1,10 @@
 """Master administration use cases for COHV participants."""
 import re
+from io import BytesIO
+from uuid import uuid4
+
+from PIL import Image
+from app.cohv_module.volunteers.photo import MAX_PHOTO_BYTES, delete_photo, read_photo, save_photo
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import func, insert, select, update
@@ -73,8 +78,26 @@ def create_volunteer(db, data, admin_id):
     return _public_record(VOLUNTEER_MASTER, created)
 
 
+def _validated_photo(value):
+    if not isinstance(value, str) or len(value) > 4 * ((MAX_PHOTO_BYTES + 2) // 3) + 64:
+        raise HTTPException(422, "Choose an image up to 5 MB.")
+    photo = read_photo(value)
+    if not photo:
+        raise HTTPException(422, "Choose a valid image.")
+    try:
+        with Image.open(BytesIO(photo[0]), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 25_000_000:
+                raise HTTPException(422, "Photo must be 25 megapixels or smaller.")
+            image.load()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Invalid volunteer photo.") from exc
+    return photo
+
+
 def update_volunteer(db, record_key, expected_updated_at, changes, admin_id):
     spec, table = _master(db, VOLUNTEER_MASTER)
+    changes = dict(changes)
+    photo = _validated_photo(changes.pop("photo")) if "photo" in changes else None
     unexpected = sorted(changes.keys() - set(spec.update_fields))
     if unexpected:
         raise HTTPException(422, f"These fields are read-only: {', '.join(unexpected)}.")
@@ -117,15 +140,24 @@ def update_volunteer(db, record_key, expected_updated_at, changes, admin_id):
         values["other_institution_name"] = request.other_institution_name if institution_is_other else None
 
     new_values = {field: value for field, value in values.items() if row.get(field) != value}
-    if not new_values:
+    if not new_values and not photo:
         return _public_record(VOLUNTEER_MASTER, row)
 
-    with _write(db):
-        updated = dict(db.execute(
-            update(table).where(where_key).values(**new_values, updated_at=func.now()).returning(table)
-        ).mappings().one())
-        old_values = {field: row.get(field) for field in new_values}
-        _audit(db, VOLUNTEER_MASTER, row[spec.key], "UPDATE", old_values, new_values, admin_id, updated["updated_at"])
+    new_path = None
+    try:
+        if photo:
+            new_path = save_photo(uuid4().hex, *photo)
+            new_values["photo_path"] = new_path
+        with _write(db):
+            updated = dict(db.execute(
+                update(table).where(where_key).values(**new_values, updated_at=func.now()).returning(table)
+            ).mappings().one())
+            old_values = {field: row.get(field) for field in new_values}
+            _audit(db, VOLUNTEER_MASTER, row[spec.key], "UPDATE", old_values, new_values, admin_id, updated["updated_at"])
+    except Exception:
+        if new_path:
+            delete_photo(new_path)
+        raise
     return _public_record(VOLUNTEER_MASTER, updated)
 
 

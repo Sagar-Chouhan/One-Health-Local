@@ -1,3 +1,4 @@
+import Filter, { matchesFilter } from "@/components/common/Filter.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import AlertDetailsModal from "../Supervisor/components/AlertDetailsModal.jsx";
 import RegistrationDetails from "../Supervisor/components/RegistrationDetails.jsx";
@@ -15,7 +16,7 @@ import RecordDetailsModal from "@/components/common/RecordDetailsModal.jsx";
 import AlertEscalateModal from "@/features/cohv-module/Supervisor/components/AlertEscalateModal.jsx";
 import AlertCloseModal from "@/features/cohv-module/Supervisor/components/AlertCloseModal.jsx";
 import VerificationActionModal from "@/features/cohv-module/Supervisor/components/VerificationActionModal.jsx";
-import { formatDateTimeDMY } from "@/lib/dateFormat.js";
+import { formatSubmissionTime } from "@/lib/dateFormat.js";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -26,17 +27,6 @@ const fmtDate = (iso) => {
   return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`;
 };
 
-const fmtCaptured = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = MON[d.getMonth()];
-  const yyyy = d.getFullYear();
-  const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${dd} ${mm} ${yyyy}, ${hh}:${min}`;
-};
 
 const initials = (name) =>
   String(name || "")
@@ -160,6 +150,19 @@ function Tag({ status }) {
   );
 }
 
+function registrationFilter(rows, department, filters) {
+  const normalize = value => value?.trim().toLowerCase();
+  const inDepartment = row => !department || normalize(row.department_name) === normalize(department);
+  const active = rows.filter(row => row.status === "ACTIVE");
+  const villages = new Set(active.filter(inDepartment).map(row => row.village_name?.trim()).filter(Boolean));
+  const options = [...villages].sort((a, b) => a.localeCompare(b)).map(value => ({ value, label: value }));
+  const records = active.filter(row =>
+    (!filters.village || (inDepartment(row) && row.village_name?.trim() === filters.village)) &&
+    matchesFilter(row, filters)
+  );
+  return { options, records };
+}
+
 const PAGE_SIZE = 10;
 
 const EMPTY_ROWS = [];
@@ -177,10 +180,15 @@ export default function SupervisorApprovals() {
   const alertsQuery = useApiQuery("/api/supervisors/me/alerts", {}, { auth: true });
   const verifsQuery = useApiQuery("/api/supervisors/me/verifications", {}, { auth: true });
   const departmentsQuery = useApiQuery("/api/departments", {}, { refetchOnMountOrArgChange: true });
-  const regs = useMemo(() => (regsQuery.data || EMPTY_ROWS).filter(row => row.status === "ACTIVE"), [regsQuery.data]);
-  const verifs = verifsQuery.data || EMPTY_ROWS;
+  const [listFilters, setListFilters] = useState({});
+  const listFilter = listFilters[initialSeg] || {};
+  const { options: villageOptions, records: regs } = useMemo(
+    () => registrationFilter(regsQuery.data || EMPTY_ROWS, sess.pillarLabel || sess.department, listFilters.regs || {}),
+    [regsQuery.data, sess.pillarLabel, sess.department, listFilters.regs]
+  );
+  const verifs = useMemo(() => (verifsQuery.data || EMPTY_ROWS).filter(row => matchesFilter(row, listFilters.verify || {})), [verifsQuery.data, listFilters.verify]);
   const departments = departmentsQuery.data || EMPTY_ROWS;
-  const alerts = useMemo(() => (alertsQuery.data || EMPTY_ROWS).map((al) => ({
+  const alerts = useMemo(() => (alertsQuery.data || EMPTY_ROWS).filter(row => matchesFilter(row, listFilters.alerts || {})).map((al) => ({
     ...al,
     alert_name: al.alert_name || "Alert",
     volunteer_name: al.volunteer_name || "—",
@@ -189,7 +197,7 @@ export default function SupervisorApprovals() {
     village_name: al.village_name || "—",
     stage: al.current_stage?.replaceAll("_", " ") || "—",
     current_owner: al.current_owner || "—",
-  })), [alertsQuery.data]);
+  })), [alertsQuery.data, listFilters.alerts]);
   const loading = regsQuery.isLoading || alertsQuery.isLoading || verifsQuery.isLoading;
   const alertsLoading = alertsQuery.isLoading;
   const loadError = regsQuery.error || alertsQuery.error || verifsQuery.error;
@@ -198,7 +206,7 @@ export default function SupervisorApprovals() {
   }, [loadError, toast]);
   const [escalateAlertModal, setEscalateAlertModal] = useState(null);
   const [closeAlertModal, setCloseAlertModal] = useState(null);
-  const [alertStatusFilter, setAlertStatusFilter] = useState("OPEN");
+  const [alertStatusFilter, setAlertStatusFilter] = useState("ALL");
   const [verifActionModal, setVerifActionModal] = useState(null);
   const [verifFilter, setVerifFilter] = useState("all");
   const [verifTypeFilter, setVerifTypeFilter] = useState("");
@@ -323,7 +331,11 @@ export default function SupervisorApprovals() {
         if (res.status === "ACTIVE") rows[index].status = res.status;
         else rows.splice(index, 1);
       }));
-      toast(res.message || "Volunteer status updated.", "success");
+      if (action === "deactivate") {
+        window.alert("Volunteer deactivated successfully.");
+      } else {
+        toast(res.message || "Volunteer status updated.", "success");
+      }
     } catch (e) {
       if (e.status === 401) {
         navigate("/");
@@ -632,6 +644,9 @@ export default function SupervisorApprovals() {
             </div>
           </div>
 
+          <Filter key={seg} initial={listFilter}
+            fields={seg === "regs" ? [{ name: "village", label: "Village", downward: true, options: villageOptions }] : []}
+            onApply={values => { setListFilters(previous => ({ ...previous, [seg]: values })); setPageRegs(1); setPageAlerts(1); setPageVerify(1); }} />
           {/* 1. Volunteer registrations queue */}
           <section
             className="card"
@@ -760,9 +775,9 @@ export default function SupervisorApprovals() {
                     cursor: "pointer",
                   }}
                 >
+                  <option value="ALL">All ({alertStatusCounts.all})</option>
                   <option value="OPEN">Open ({alertStatusCounts.open})</option>
                   <option value="CLOSED">Closed ({alertStatusCounts.closed})</option>
-                  <option value="ALL">All ({alertStatusCounts.all})</option>
                 </select>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }} role="tablist" aria-label="Filter alerts">
                 {[
@@ -877,7 +892,7 @@ export default function SupervisorApprovals() {
                         whiteSpace: "nowrap",
                       }}
                     >
-                      RAISED AT
+                      Raised at
                     </th>
                     <th
                       style={{
@@ -1025,7 +1040,7 @@ export default function SupervisorApprovals() {
                               whiteSpace: "nowrap",
                             }}
                           >
-                            {formatDateTimeDMY(al.captured_at || al.created_at)}
+                            {formatSubmissionTime(al.captured_at)}
                           </td>
 
                           {/* STAGE */}
@@ -1259,7 +1274,7 @@ export default function SupervisorApprovals() {
                               ? "You haven't escalated any alerts yet."
                               : alertStatusFilter === "CLOSED"
                                 ? "No closed alerts yet."
-                                : "No open alerts requiring action."}
+                                : alertStatusFilter === "ALL" ? "No alerts found." : "No open alerts requiring action."}
                         </div>
                         {alertFilter !== "all" && statusFilteredAlerts.length > 0 && (
                           <button
@@ -1477,7 +1492,7 @@ export default function SupervisorApprovals() {
                         borderBottom: "1px solid #e2e8f0",
                       }}
                     >
-                      CAPTURED
+                      SUBMITTED ON
                     </th>
                     <th
                       style={{
@@ -1587,7 +1602,7 @@ export default function SupervisorApprovals() {
 
                           {/* CAPTURED */}
                           <td style={{ padding: "10px 9px", verticalAlign: "middle", color: "#475569", fontSize: "0.82rem", whiteSpace: "normal", minWidth: "105px" }}>
-                            {fmtCaptured(v.captured_at || v.created_at)}
+                            {formatSubmissionTime(v.captured_at || v.created_at)}
                           </td>
 
                           {/* VERIFICATION PILL */}

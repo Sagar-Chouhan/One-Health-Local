@@ -9,6 +9,7 @@ from app.master_module.lookups.referrals import validate_facility
 
 from app.common.authorization import check_supervisor_jurisdiction
 from app.common import attachments
+from app.common.capture_time import capture_time_expression
 
 from datetime import datetime, timezone
 
@@ -66,6 +67,7 @@ def list_referrals(
 
     where = " AND ".join(conditions)
     sort_column = {
+        "captured_at": "r.captured_at",
         "referral_date": "r.referral_date",
         "created_at": "r.created_at",
     }[query.sort_by]
@@ -92,7 +94,7 @@ def list_referrals(
                    r.village_lgd_code, vh.village_name,
                    vh.state_lgd_code, vh.district_lgd_code, vh.block_lgd_code,
                    r.event_date, r.referral_date, r.reason, r.description, r.is_followed_up,
-                   r.verification_status, r.created_at
+                   r.captured_at, r.verification_status, r.created_at
             {from_sql}
             WHERE {where}
             ORDER BY {sort_column} {direction}, r.referral_id DESC
@@ -147,7 +149,7 @@ def list_all_referrals(
                    r.village_lgd_code, vh.village_name,
                    vh.state_lgd_code, vh.district_lgd_code, vh.block_lgd_code,
                    r.event_date, r.referral_date, r.reason, r.description, r.is_followed_up,
-                   r.verification_status, r.created_at
+                   r.captured_at, r.verification_status, r.created_at
             FROM public.referral r
             JOIN public.volunteer_registration vr
               ON vr.volunteer_id = r.volunteer_id AND vr.status = 'ACTIVE'
@@ -157,7 +159,7 @@ def list_all_referrals(
               ON rfm.referral_facility_id = r.referral_facility_id
              AND rfm.referral_stream = r.referral_stream
             {where_sql}
-            ORDER BY r.referral_date DESC, r.referral_id DESC
+            ORDER BY r.captured_at DESC, r.referral_id DESC
             LIMIT :limit
             """
         ),
@@ -442,9 +444,7 @@ def create_referral(
     # Force verification_status to 'SUBMITTED' - client cannot override
     payload["verification_status"] = "SUBMITTED"
 
-    # 5. Use DB default for captured_at if not provided.
-    if payload.get("captured_at") is None:
-        payload.pop("captured_at", None)
+    payload["captured_at"] = capture_time_expression(payload.get("captured_at"))
 
     # 5b. Set followed_up_at if followed up and not specified
     if payload.get("is_followed_up"):

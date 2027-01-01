@@ -243,9 +243,29 @@ def find_supervisor(db: Session, scope, supervisor_id: int) -> dict | None:
     return dict(row) if row else None
 
 
-def volunteers(db: Session, scope, *, page=1, page_size=25, supervisor_id=None, status=None, volunteer_id=None, from_date=None, to_date=None) -> dict:
+def _list_conditions(filters, params, *search_columns, department="v.department_id"):
+    if not filters:
+        return ""
+    sql = ""
+    for key, column in (("state", "v.state_lgd_code"), ("district", "v.district_lgd_code"),
+                        ("department", department)):
+        value = getattr(filters, key)
+        if value is not None:
+            params["filter_" + key] = value
+            sql += f" AND {column} = :filter_{key}"
+    if filters.q:
+        term = filters.q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        params["list_search"] = f"%{term}%"
+        columns = ("v.volunteer_name", "v.volunteer_code", *search_columns)
+        sql += " AND (" + " OR ".join(
+            f"lower(CAST({column} AS TEXT)) LIKE lower(:list_search) ESCAPE '!'" for column in columns
+        ) + ")"
+    return sql
+
+
+def volunteers(db: Session, scope, *, page=1, page_size=25, supervisor_id=None, status=None, volunteer_id=None, from_date=None, to_date=None, filters=None) -> dict:
     params = {**scope_params(scope), 'limit': page_size, 'offset': (page - 1) * page_size}
-    scoped = _scope_sql(scope)
+    scoped = _scope_sql(scope) + _list_conditions(filters, params, "v.department_name")
     for column, value in [('supervisor_id', supervisor_id), ('status', status), ('volunteer_id', volunteer_id)]:
         if value is not None:
             scoped += f' AND v.{column} = :{column}'
@@ -277,15 +297,16 @@ def volunteer_ids(db: Session, scope) -> list[int]:
     return list(db.execute(text('SELECT volunteer_id FROM (' + _scope_sql(scope) + ') v'), scope_params(scope)).scalars())
 
 
-def records(db: Session, scope, *, page=1, page_size=25, record_type=None, from_date=None, to_date=None) -> dict:
+def records(db: Session, scope, *, page=1, page_size=25, record_type=None, from_date=None, to_date=None, filters=None) -> dict:
     definitions = {record_type: RECORDS[record_type]} if record_type else RECORDS
+    params = {**scope_params(scope), 'from_date': from_date, 'to_date': to_date, 'limit': page_size, 'offset': (page - 1) * page_size}
     queries = []
     for table, (date_column, pk, code, _metric) in definitions.items():
         queries.append(f'''
             SELECT '{table}' AS record_type, t.{pk} AS record_id, t.{code} AS record_code,
                    v.volunteer_id, v.volunteer_code, v.volunteer_name, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url, v.state_lgd_code, st.state_name, v.district_lgd_code,
                    d.district_name,
-                   t.{date_column} AS record_date, t.verification_status,
+                   t.{date_column} AS record_date, t.captured_at, t.created_at, t.verification_status,
                    COALESCE((SELECT count(*) FROM public.record_verification_log l
                              WHERE l.entity_type = '{table.upper()}' AND l.entity_id = t.{pk}
                                AND l.escalation_type IS NOT NULL), 0) AS escalation_count,
@@ -300,15 +321,15 @@ def records(db: Session, scope, *, page=1, page_size=25, record_type=None, from_
             LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
             LEFT JOIN public.state_master st ON st.state_lgd_code = v.state_lgd_code
             WHERE 1 = 1 {_dates('t.' + date_column, from_date, to_date)}
+            {_list_conditions(filters, params, 't.' + code, 't.verification_status', "'"+table+"'")}
         ''')
     cte = 'WITH scoped_volunteers AS (' + _scope_sql(scope) + '), records AS (' + ' UNION ALL '.join(queries) + ') '
-    params = {**scope_params(scope), 'from_date': from_date, 'to_date': to_date, 'limit': page_size, 'offset': (page - 1) * page_size}
     total = db.execute(text(cte + 'SELECT count(*) FROM records'), params).scalar_one()
-    rows = db.execute(text(cte + 'SELECT * FROM records ORDER BY escalated_to_nodal DESC, record_date DESC, record_type, record_id DESC LIMIT :limit OFFSET :offset'), params).mappings().all()
+    rows = db.execute(text(cte + 'SELECT * FROM records ORDER BY captured_at DESC, record_type, record_id DESC LIMIT :limit OFFSET :offset'), params).mappings().all()
     return {'data': [dict(row) for row in rows], 'total': total, 'page': page, 'page_size': page_size}
 
 
-def alerts(db: Session, scope, *, page=1, page_size=25, from_date=None, to_date=None) -> dict:
+def alerts(db: Session, scope, *, page=1, page_size=25, from_date=None, to_date=None, filters=None) -> dict:
     base = '''
         FROM public.alert a JOIN (''' + _scope_sql(scope) + ''') v ON v.volunteer_id = a.volunteer_id
         LEFT JOIN public.alert_category_master ac ON ac.alert_category_id = a.alert_category_id
@@ -318,6 +339,8 @@ def alerts(db: Session, scope, *, page=1, page_size=25, from_date=None, to_date=
         WHERE 1 = 1
     ''' + _dates('a.alert_date', from_date, to_date)
     params = {**scope_params(scope), 'from_date': from_date, 'to_date': to_date, 'limit': page_size, 'offset': (page - 1) * page_size}
+    base += _list_conditions(filters, params, "a.alert_code", "a.description", "a.event_category",
+                             "ac.alert_category_name", "a.closure_status", department="a.department_id")
     total = db.execute(text('SELECT count(*) ' + base), params).scalar_one()
     rows = db.execute(text('''
         SELECT a.alert_id, a.alert_code, a.volunteer_id, a.description, a.action_taken,
@@ -337,7 +360,7 @@ def alerts(db: Session, scope, *, page=1, page_size=25, from_date=None, to_date=
     return {'data': [dict(row) for row in rows], 'total': total, 'page': page, 'page_size': page_size}
 
 
-def stories(db: Session, scope, *, page=1, page_size=12) -> dict:
+def stories(db: Session, scope, *, page=1, page_size=12, filters=None) -> dict:
     level = 'state' if getattr(scope, 'district_lgd_code', None) is None else 'district'
     if getattr(scope, 'role_code', None) == 'NOHM_ADMIN' and scope.state_lgd_code is None:
         level = 'national'
@@ -346,11 +369,12 @@ def stories(db: Session, scope, *, page=1, page_size=12) -> dict:
         LEFT JOIN public.district_master d ON d.district_lgd_code = v.district_lgd_code
     '''
     params = {**scope_params(scope), 'scope_level': level, 'limit': page_size, 'offset': (page - 1) * page_size}
+    base += " WHERE 1 = 1" + _list_conditions(filters, params, "s.story_code", "s.title", "s.location_text", "s.one_health_issue")
     total = db.execute(text('SELECT count(*)' + base), params).scalar_one()
     rows = db.execute(text('''
-        SELECT s.story_id, s.story_code, s.title, s.story_date, s.location_text,
+        SELECT s.story_id, s.story_code, s.title, s.story_date, s.captured_at, s.created_at, s.location_text,
                s.one_health_issue, s.situation, s.action_taken, s.outcome,
                v.volunteer_name, '/api/uploads/' || NULLIF(v.photo_path, '') AS photo_url, v.department_name, st.state_name, d.district_name,
                :scope_level AS level
-    ''' + base + ' ORDER BY s.story_date DESC, s.story_id DESC LIMIT :limit OFFSET :offset'), params).mappings().all()
+    ''' + base + ' ORDER BY s.captured_at DESC, s.story_id DESC LIMIT :limit OFFSET :offset'), params).mappings().all()
     return {'data': [dict(row) for row in rows], 'total': total, 'page': page, 'page_size': page_size}

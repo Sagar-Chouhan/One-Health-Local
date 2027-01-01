@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal, get_args
 
 from fastapi import UploadFile
+from pydantic import AwareDatetime
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from app.master_module.lookups.schemas import (
     OptionItem,
@@ -79,6 +80,7 @@ class EventReportForm(BaseModel):
     device_id: str | None = Field(default=None, max_length=50)
     # Offline idempotency: the id the device gave this record. Re-sending it
     # returns the record already stored instead of a duplicate.
+    captured_at: AwareDatetime | None = None
     client_ref: str | None = Field(default=None, max_length=64)
 
     photos: list[Any] = Field(default_factory=list)
@@ -288,7 +290,7 @@ class EventListQuery(BaseModel):
     ] | None = None
     from_date: date | None = None
     to_date: date | None = None
-    sort_by: Literal["event_date", "created_at"] = "event_date"
+    sort_by: Literal["captured_at", "event_date", "created_at"] = "captured_at"
     sort_order: Literal["asc", "desc"] = "desc"
 
     @model_validator(mode="after")

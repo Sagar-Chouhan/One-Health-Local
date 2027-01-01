@@ -192,6 +192,7 @@ def create_event_report(
             {
                 "volunteer_id": volunteer_id,
                 "client_ref": data.client_ref,
+                "captured_at": data.captured_at,
                 "device_id": data.device_id,
                 "event_type_id": data.event_type_id,
                 "event_type_other": data.event_type_other,

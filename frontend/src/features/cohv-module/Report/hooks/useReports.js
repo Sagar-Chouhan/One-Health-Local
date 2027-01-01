@@ -5,7 +5,7 @@ import { getSupervisorProfile, normalizeSupervisorProfile } from "@/features/coh
 import { api, getRequestArgs, useApiQuery } from "@/store/api.js";
 import { useDispatch } from "react-redux";
 import { normalizeReferrals, normalizeDataQualityItems } from "@/features/cohv-module/Report/report.transforms.js";
-import { reportService } from "@/features/cohv-module/Report/report.service.js";
+import { reportService, validateReport } from "@/features/cohv-module/Report/report.service.js";
 
 const VALID_TABS = ["consolidated", "referrals", "data-quality"];
 
@@ -38,6 +38,7 @@ export function useReports() {
   const [toDate, setToDate] = useState(() => defaultDateRange().to);
   // Snapshot of what was last searched; export cards appear only after Search.
   const [searched, setSearched] = useState(null);
+  const [working, setWorking] = useState(false);
   const profileQuery = useApiQuery("/api/supervisors/me", {}, { auth: true });
   const summaryQuery = useApiQuery("/api/supervisors/me/summary", {}, { auth: true });
   const referralsQuery = useApiQuery("/api/referrals/all", {}, { auth: true });
@@ -102,11 +103,20 @@ export function useReports() {
       toast("From date cannot be after To date.");
       return;
     }
-    if (!await loadData()) return;
-    // Snapshot the exact choice the export will use.
-    setSearched({ reportType, fromDate, toDate });
-    toast(`Report ready for ${reportType} · ${fromDate} to ${toDate}. Use Export below.`);
-  }, [reportType, fromDate, toDate, loadData, toast]);
+    setWorking(true);
+    setSearched(null);
+    try {
+      const [profile, data] = reportType === "consolidated"
+        ? await Promise.all([getSupervisorProfile(), reportService.getSupervisorSummary({ from_date: fromDate, to_date: toDate })])
+        : [null, await reportService.fetchModuleReport(reportType, fromDate, toDate)];
+      validateReport(reportType, data);
+      setSearched({ reportType, fromDate, toDate, profile, data });
+    } catch (error) {
+      toast(error.message || "Report search failed", "error");
+    } finally {
+      setWorking(false);
+    }
+  }, [reportType, fromDate, toDate, toast]);
 
   const handleReset = useCallback(() => {
     const { from, to } = defaultDateRange();
@@ -159,51 +169,22 @@ export function useReports() {
     }
   }, [toast]);
 
-  const handleExportPdf = useCallback(async () => {
-    if (!searched) {
-      toast("Select a report type and date range, then click Search first.");
-      return;
-    }
-    const { reportType: rt, fromDate: f, toDate: t } = searched;
+  const download = async (format) => {
+    if (!searched || working) return;
+    setWorking(true);
     try {
-      if (rt === "consolidated") {
-        const [profile, counts] = await Promise.all([
-          getSupervisorProfile(), reportService.getSupervisorSummary({ from_date: f, to_date: t }),
-        ]);
-        await reportService.exportPdf(f, t, profile, counts);
-        toast("Consolidated PDF report downloaded successfully.", "success");
-        return;
+      const { reportType, fromDate, toDate, profile, data } = searched;
+      if (reportType === "consolidated") {
+        await reportService[`export${format}`](fromDate, toDate, profile, data);
+      } else {
+        await reportService[`exportModule${format}`](data);
       }
-      const data = await reportService.fetchModuleReport(rt, f, t);
-      await reportService.exportModulePdf(data);
-      toast(`${data.title} PDF report downloaded successfully.`, "success");
-    } catch (err) {
-      toast(err.message || "PDF export failed");
+    } catch (error) {
+      toast(error.message || "Report export failed", "error");
+    } finally {
+      setWorking(false);
     }
-  }, [searched, toast]);
-
-  const handleExportExcel = useCallback(async () => {
-    if (!searched) {
-      toast("Select a report type and date range, then click Search first.");
-      return;
-    }
-    const { reportType: rt, fromDate: f, toDate: t } = searched;
-    try {
-      if (rt === "consolidated") {
-        const [profile, counts] = await Promise.all([
-          getSupervisorProfile(), reportService.getSupervisorSummary({ from_date: f, to_date: t }),
-        ]);
-        reportService.exportExcel(f, t, profile, counts);
-        toast("Consolidated Excel (CSV) report downloaded successfully.", "success");
-        return;
-      }
-      const data = await reportService.fetchModuleReport(rt, f, t);
-      reportService.exportModuleExcel(data);
-      toast(`${data.title} Excel (CSV) report downloaded successfully.`, "success");
-    } catch (err) {
-      toast(err.message || "Excel export failed");
-    }
-  }, [searched, toast]);
+  };
 
   return {
     session,
@@ -225,8 +206,9 @@ export function useReports() {
     dataQualityItems,
     handleReturnForCorrection,
     handleAcceptAnyway,
-    handleExportPdf,
-    handleExportExcel,
+    working,
+    handleExportPdf: () => download("Pdf"),
+    handleExportExcel: () => download("Excel"),
     loading,
   };
 }

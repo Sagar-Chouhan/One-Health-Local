@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -116,6 +116,8 @@ class DistrictRecord(BaseModel):
     district_lgd_code: int | None = None
     district_name: str | None = None
     record_date: date
+    captured_at: datetime
+    created_at: datetime
     verification_status: str
     escalation_count: int = 0
     escalated_to_nodal: bool = False

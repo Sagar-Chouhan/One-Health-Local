@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.common.capture_time import CAPTURE_TIME_SQL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -45,15 +46,15 @@ def insert(db: Session, values: dict[str, Any]) -> dict[str, Any]:
     values.setdefault("description", None)
     row = db.execute(
         text(
-            """
+            f"""
             INSERT INTO public.success_story (
-                volunteer_id, client_ref, device_id, title, story_date,
+                volunteer_id, client_ref, captured_at, device_id, title, story_date,
                 location_text, one_health_issue, situation, action_taken,
                 department_id, department_other, outcome, community_benefit,
                 lessons_learned, description, is_innovation, latitude, longitude,
                 gps_accuracy_m, gps_unavailable_reason
             ) VALUES (
-                :volunteer_id, :client_ref, :device_id, :title, :story_date,
+                :volunteer_id, :client_ref, {CAPTURE_TIME_SQL}, :device_id, :title, :story_date,
                 :location_text, :one_health_issue, :situation, :action_taken,
                 :department_id, :department_other, :outcome, :community_benefit,
                 :lessons_learned, :description, :is_innovation, :latitude, :longitude,
@@ -154,6 +155,7 @@ def list_page(
 
     where = " AND ".join(conditions)
     sort_column = {
+        "captured_at": "s.captured_at",
         "story_date": "s.story_date",
         "created_at": "s.created_at",
         "updated_at": "s.updated_at",
@@ -196,7 +198,7 @@ def list_all(
             SELECT {_SELECT_COLUMNS}
             {_JOINS}
             {where_sql}
-            ORDER BY s.story_date DESC, s.story_id DESC
+            ORDER BY s.captured_at DESC, s.story_id DESC
             """
         ),
         params,

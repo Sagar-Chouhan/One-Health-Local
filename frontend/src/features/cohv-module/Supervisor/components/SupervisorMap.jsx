@@ -1,3 +1,4 @@
+import Filter from "@/components/common/Filter.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -1156,20 +1157,7 @@ export default function SupervisorMap({
 
             {/* Search Input */}
             <div style={{ padding: "10px 22px", borderBottom: "1px solid #f1f5f9" }}>
-              <input
-                type="text"
-                placeholder="Search volunteer by name, village, or role..."
-                value={modalSearch}
-                onChange={(e) => setModalSearch(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "8px 12px",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  fontSize: "12px",
-                  outline: "none"
-                }}
-              />
+              <Filter placeholder="Search by name, village or role" onApply={({ q }) => setModalSearch(q || "")} />
             </div>
 
             {/* Volunteer Table (Scroll Off, Paginated) */}

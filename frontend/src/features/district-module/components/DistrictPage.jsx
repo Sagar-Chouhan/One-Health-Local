@@ -3,7 +3,7 @@ import { ShellTop, ShellBottom } from "@/shell/Shell.jsx";
 import { Icon } from "@/lib/icons.jsx";
 import StateFilter from "@/features/nohm-module/StateFilter.jsx";
 
-export default function DistrictPage({ title, active, children, actions, filterActions, mode = "district" }) {
+export default function DistrictPage({ title, active, children, actions, filterActions, listFilter = false, mode = "district" }) {
   const profile = useOutletContext();
   const statePortal = mode === "state";
   const nohmPortal = mode === "nohm";
@@ -24,7 +24,7 @@ export default function DistrictPage({ title, active, children, actions, filterA
         <p className="district-scope"><Icon name="info" /><span><b>{profile?.account_name}</b> · {roleLabel} · <b>{scopeLabel}</b> · All departments</span></p>
       </div>
     </section>
-    <main id="main" className="district-wrap district-content">{nohmPortal && <StateFilter actions={filterActions} />}{children}</main>
+    <main id="main" className="district-wrap district-content">{nohmPortal && !listFilter && <StateFilter actions={filterActions} />}{children}</main>
     <ShellBottom mode={mode} />
   </>;
 }

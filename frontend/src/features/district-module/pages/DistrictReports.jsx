@@ -1,3 +1,5 @@
+import Filter, { matchesFilter, PortalFilter } from "@/components/common/Filter.jsx";
+import { formatSubmissionTime } from "@/lib/dateFormat.js";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
@@ -8,7 +10,7 @@ import DistrictPage from "@/features/district-module/components/DistrictPage.jsx
 import DistrictTable, { Status } from "@/features/district-module/components/DistrictTable.jsx";
 import ReportTabs from "@/features/cohv-module/Report/components/ReportTabs.jsx";
 import ConsolidatedReportsTab from "@/features/cohv-module/Report/components/ConsolidatedReportsTab.jsx";
-import { reportService } from "@/features/cohv-module/Report/report.service.js";
+import { reportService, validateReport } from "@/features/cohv-module/Report/report.service.js";
 import { formatDateCell, formatDateDMY } from "@/lib/dateFormat.js";
 import "@/features/cohv-module/Report/report.css";
 
@@ -30,7 +32,9 @@ export default function DistrictReports() {
   const [error, setError] = useState("");
   const page = Math.max(1, Number(params.get("page")) || 1);
   const referrals = useApiQuery("/api/district/me/reports/referral", {}, { auth: true, skip: activeTab !== "referrals" });
-  const quality = useApiQuery("/api/district/me/verifications", { page, page_size: 25 }, { auth: true, skip: activeTab !== "data-quality" });
+  const [filters, setFilters] = useState({});
+  const [referralFilter, setReferralFilter] = useState({});
+  const quality = useApiQuery("/api/district/me/verifications", { ...filters, page, page_size: 25 }, { auth: true, skip: activeTab !== "data-quality" });
   const change = (setValue, value) => { setValue(value); setSearched(null); setError(""); };
   const search = async () => {
     if (busy) return;
@@ -39,6 +43,7 @@ export default function DistrictReports() {
     try {
       const data = await apiAuthGet(type === "consolidated" ? "/api/district/me/summary" : `/api/district/me/reports/${type}`,
         { from_date: dates.from, to_date: dates.to }, { noCache: true });
+      validateReport(type, data);
       setSearched({ reportType: type, fromDate: dates.from, toDate: dates.to, data });
     } catch (reason) { setError(reason.message || "Unable to prepare report."); }
     finally { setBusy(false); }
@@ -53,11 +58,11 @@ export default function DistrictReports() {
     } catch (reason) { setError(reason.message || "Report export failed."); }
     finally { setBusy(false); }
   };
-  const referralRows = (referrals.data?.rows || []).map((row, index) => ({ id: index, values: row }));
+  const referralRows = (referrals.data?.rows || []).map((row, index) => ({ id: index, values: row })).filter(row => matchesFilter(row.values, referralFilter));
   const qualityColumns = [
     { key: "record_code", label: "Record ID" }, { key: "volunteer_name", label: "Volunteer", render: row => <span className="inline-flex items-center gap-2"><VolunteerPhoto url={row.photo_url} />{row.volunteer_name}</span> },
     { key: "record_type", label: "Record type", render: (row) => row.record_type.replaceAll("_", " ") },
-    { key: "record_date", label: "Date", render: (row) => formatDateDMY(row.record_date) }, { key: "verification_status", label: "Review status", render: (row) => <Status value={row.verification_status} /> },
+    { key: "captured_at", label: "Submitted on", render: (row) => formatSubmissionTime(row.captured_at || row.created_at) }, { key: "verification_status", label: "Review status", render: (row) => <Status value={row.verification_status} /> },
   ];
   const setPage = (value) => setParams({ tab: activeTab, page: String(value) });
   return <DistrictPage title="Reports" active="district-reports">
@@ -70,12 +75,14 @@ export default function DistrictReports() {
       onReset={() => { setDates(initialDates()); setType("consolidated"); setSearched(null); setError(""); }}
       onExportPdf={() => exportReport("pdf")} onExportExcel={() => exportReport("csv")} />}
     {activeTab === "referrals" && <><p className="district-report-notice">Referral records and follow-up status across your district.</p>
+      <Filter initial={referralFilter} onApply={values => { setReferralFilter(values); setPage(1); }} />
       <DistrictTable columns={(referrals.data?.columns || []).map((label, index) => ({ key: String(index), label, render: (row) => label === "Volunteer"
           ? <span className="inline-flex items-center gap-2"><VolunteerPhoto url={referrals.data?.volunteer_photos?.[row.values[0]]} />{row.values[index]}</span>
           : formatDateCell(row.values[index]) || "—" }))}
         rows={referralRows.slice((page - 1) * 25, page * 25)} rowKey={(row) => row.id} loading={referrals.isFetching} error={referrals.error} onRetry={referrals.refetch}
         page={page} total={referralRows.length} onPage={setPage} /></>}
     {activeTab === "data-quality" && <><p className="district-report-notice">Verification status of records submitted by volunteers in your district.</p>
+      <PortalFilter initial={filters} mode="district" onApply={values => { setFilters(values); setPage(1); }} />
       <DistrictTable columns={qualityColumns} rows={quality.currentData?.data || []} rowKey={(row) => `${row.record_type}-${row.record_id}`}
         loading={quality.isFetching} error={quality.error} onRetry={quality.refetch} page={page} total={quality.currentData?.total || 0} onPage={setPage} /></>}
   </DistrictPage>;

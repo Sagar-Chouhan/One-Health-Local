@@ -62,7 +62,7 @@ MASTERS = {
             "block_lgd_code", "gram_panchayat_lgd_code", "village_lgd_code",
             "date_of_joining", "education_id", "profession_id", "supervisor_id",
         ),
-        ("department_id", "status"),
+        ("state_lgd_code", "district_lgd_code", "department_id", "status"),
         ("pin",),
         ("pin", "status", "status_remarks"),
         (

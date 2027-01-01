@@ -1,5 +1,5 @@
+import { LocalFilter, matchesFilter } from "@/components/common/Filter.jsx";
 import Pagination from "@/components/common/Pagination.jsx";
-import { Icon } from "@/lib/icons.jsx";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShellTop, ShellBottom } from "@/shell/Shell.jsx";
@@ -8,7 +8,8 @@ import { useApiQuery } from "@/store/api.js";
 
 export default function NotificationsPage({ mode }) {
   const [filter, setFilter] = useState("All");
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({});
+  const search = filters.q || "";
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const panel = useRef(null);
@@ -26,6 +27,7 @@ export default function NotificationsPage({ mode }) {
   };
   const term = search.trim().toLowerCase();
   const rows = notifications.filter(item => {
+    if (!matchesFilter(item, { ...filters, q: "" })) return false;
     const volunteer = item.source === "volunteer";
     if (filter === "Volunteers" && !volunteer) return false;
     if (filter === "Submissions" && item.source !== "submission") return false;
@@ -53,20 +55,16 @@ export default function NotificationsPage({ mode }) {
           {mode === "supervisor" && <Link className="rounded-lg border border-[#dbc2ca] bg-white px-4 py-2 text-sm font-semibold text-[#802b48] hover:bg-rose-50" to="/supervisor-approvals?seg=alerts&filter=received">View received alerts &rarr;</Link>}
         </div>
         <section ref={panel} className="scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 p-4">
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-slate-200 p-4">
             <div className="flex flex-wrap gap-2">
               {Object.entries(counts).map(([tab, count]) => (
                 <button type="button" key={tab} aria-pressed={filter === tab} onClick={() => { setFilter(tab); setPage(1); }}
-                  className={`flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-semibold ${filter === tab ? "border-[#802b48] bg-[#802b48] text-white" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
+                  className={`flex h-10 items-center gap-2 rounded-full border px-3 text-sm font-semibold ${filter === tab ? "border-[#802b48] bg-[#802b48] text-white" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
                   {tab}<span className={`rounded-full px-2 text-xs ${filter === tab ? "bg-white/20" : "bg-slate-100"}`}>{count}</span>
                 </button>
               ))}
             </div>
-            <label className="relative w-full sm:max-w-sm">
-              <Icon name="search" className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-              <input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} aria-label="Search notifications"
-                placeholder="Search name, ID, district or message" className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm focus:border-[#802b48]" />
-            </label>
+            <LocalFilter compact rows={notifications} placeholder="Search notifications" onApply={values => { setFilters(values); setPage(1); }} />
           </div>
           <NotificationList mode={mode} query={query} rows={visible} />
           {!query.isError && <Pagination total={rows.length} page={current} pageSize={size} onChange={changePage}

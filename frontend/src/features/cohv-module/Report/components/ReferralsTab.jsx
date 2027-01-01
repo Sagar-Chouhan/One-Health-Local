@@ -1,8 +1,11 @@
+import { LocalFilter, matchesFilter } from "@/components/common/Filter.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState } from "react";
 import RecordDetailsModal from "@/components/common/RecordDetailsModal.jsx";
 
-export default function ReferralsTab({ referrals, onMarkDone }) {
+export default function ReferralsTab({ referrals: rows, onMarkDone }) {
+  const [filters, setFilters] = useState({});
+  const referrals = (rows || []).filter(row => matchesFilter(row, filters));
   const [selectedRecord, setSelectedRecord] = useState(null);
 
   return (
@@ -11,6 +14,7 @@ export default function ReferralsTab({ referrals, onMarkDone }) {
         <h2 className="rep-section-title m-0">Referral tracking &amp; follow-up</h2>
       </div>
 
+      <LocalFilter rows={rows} onApply={setFilters} />
       <div className="card rep-table-card">
         <div className="rep-table-wrap">
           <table className="rep-table">

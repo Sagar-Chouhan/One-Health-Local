@@ -1,3 +1,4 @@
+import { downloadWorkbook } from "@/lib/workbook.js";
 import { loadPdfTools } from "@/lib/pdf.js";
 import { apiAuthGet, apiAuthPut, apiAuthPost } from "@/lib/api.js";
 import { getSupervisorSummary } from "@/features/cohv-module/Supervisor/service.js";
@@ -38,19 +39,12 @@ export const REPORT_OPTIONS = [
   { value: "monthly_summary", label: "Monthly summary", module: true },
 ];
 
-function csvDownload(rows, filename) {
-  const csv = rows
-    .map((r) => r.map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(","))
-    .join("\n");
-  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+export function validateReport(type, data) {
+  if (type === "consolidated" ? data?.total_visits == null :
+      data?.report_type !== type || !Array.isArray(data.rows) || !data.columns?.length) {
+    throw new Error("The response does not match the selected report. Please search again.");
+  }
+  return data;
 }
 
 /**
@@ -171,7 +165,7 @@ export const reportService = {
     doc.text("Report Status:", 120, 48);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(21, 128, 61);
-    doc.text("Consolidated & Verified", 148, 48);
+    doc.text("Consolidated summary", 148, 48);
 
     doc.setFont("helvetica", "bold");
     doc.setTextColor(30, 41, 59);
@@ -199,7 +193,10 @@ export const reportService = {
       ["Follow-ups Completed on Referrals", String(referrals), String(completedFollowups), String(pendingFollowups), "Cases", referrals > 0 ? `${Math.round((completedFollowups / referrals) * 100)}%` : ""],
       ["Community Awareness Activities Held", "", String(awareness), "", "Events", ""],
       ["Sample Support & Diagnostics", "", String(samples), "", "Samples", ""],
-      ["Trainings Imparted & Attended", "", String(trainingsImp + trainingsAtt), "", "Sessions", ""],
+      ["Trainings Imparted", "", String(trainingsImp), "", "Sessions", ""],
+      ["Trainings Attended", "", String(trainingsAtt), "", "Sessions", ""],
+      ["Success Stories", "", String(s.success_stories ?? 0), "", "Stories", ""],
+      ["Meetings", "", String(s.meetings ?? 0), "", "Meetings", ""],
     ];
 
     autoTable(doc, {
@@ -249,7 +246,7 @@ export const reportService = {
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      "This document is an electronically generated consolidated surveillance report from the One Health Platform.\nAll community household visits, referrals, and syndromic alerts are verified under the National One Health Protocol.",
+      "This document is an electronically generated consolidated surveillance report from the One Health Platform.\nTotals reflect the selected reporting period and may include records awaiting verification.",
       18,
       finalY + 19
     );
@@ -282,50 +279,24 @@ export const reportService = {
     doc.save(reportFilename(filename, supervisorInfo));
   },
 
-  /**
-   * Trigger consolidated report Excel export (CSV format)
-   */
-  exportExcel(fromDate, toDate, supervisorInfo, summary) {
-    const { name, block, district: dist, state } = supervisorInfo;
-
-    const s = summary || {};
-    const visits = s.total_visits ?? 0;
-    const alerts = s.alerts_generated ?? 0;
-    const referrals = s.referrals ?? 0;
-    const pendingFollowups = s.referrals_followup ?? 0;
-    const completedFollowups = Math.max(0, referrals - pendingFollowups);
-    const awareness = s.awareness ?? 0;
-    const samples = s.samples ?? 0;
-    const trainingsImp = s.trainings_imparted ?? 0;
-    const trainingsAtt = s.trainings_attended ?? 0;
-    const openAlerts = s.open_alerts ?? 0;
-
-    const rows = [
-      ["ONE HEALTH SURVEILLANCE CONSOLIDATED REPORT", "", "", "", ""],
-      ["Period From", fromDate || "All", "Period To", toDate || "All", ""],
-      [supervisorInfo.roleLabel || "Supervisor", name, "Area", [block, dist, state].filter(Boolean).join(", "), ""],
-      ["Generated On", new Date().toLocaleString("en-IN"), "", "", ""],
-      [],
-      ["Metric / Indicator", "Target", "Achieved", "Pending Verification", "Unit"],
-      ["COHV Community Household Visits", "", String(visits), "", "Visits"],
-      ["Syndromic Health Alerts Raised", "", String(alerts), String(openAlerts), "Alerts"],
-      ["Referrals to Health Facilities", "", String(referrals), "", "Referrals"],
-      ["Follow-ups Completed on Referrals", String(referrals), String(completedFollowups), String(pendingFollowups), "Cases"],
-      ["Community Awareness Activities", "", String(awareness), "", "Events"],
-      ["Sample Support & Diagnostics", "", String(samples), "", "Samples"],
-      ["Trainings Imparted & Attended", "", String(trainingsImp + trainingsAtt), "", "Sessions"],
-    ];
-
-    const csvContent = rows.map((e) => e.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = reportFilename(`OneHealth_Consolidated_Data_${fromDate || "All"}_${toDate || "All"}.csv`, supervisorInfo);
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  exportExcel(fromDate, toDate, profile, summary) {
+    const s = validateReport("consolidated", summary);
+    const filename = reportFilename(`OneHealth_Consolidated_${fromDate}_${toDate}.xlsx`, profile);
+    return downloadWorkbook(filename, [
+      { name: "Consolidated", columns: ["Indicator", "Count"], rows: [
+        ["Household visits", s.total_visits], ["Alerts generated", s.alerts_generated],
+        ["Open alerts", s.open_alerts], ["Referrals", s.referrals],
+        ["Pending follow-ups", s.referrals_followup],
+        ["Completed follow-ups", Math.max(0, s.referrals - s.referrals_followup)],
+        ["Awareness activities", s.awareness], ["Sample support", s.samples],
+        ["Trainings imparted", s.trainings_imparted], ["Trainings attended", s.trainings_attended],
+        ["Success stories", s.success_stories], ["Meetings", s.meetings],
+      ] },
+      { name: "Report details", columns: ["Field", "Value"], rows: [
+        ["From", fromDate], ["To", toDate], [profile.roleLabel || "Supervisor", profile.name],
+        ["Area", [profile.block, profile.district, profile.state].filter(Boolean).join(", ")],
+      ] },
+    ]);
   },
 
   /**
@@ -460,32 +431,17 @@ export const reportService = {
     doc.save(reportFilename(fname, sup));
   },
 
-  /**
-   * Generate a per-module report Excel (CSV) with the same two-block layout.
-   */
   exportModuleExcel(data) {
-    const sup = reportActor(data);
-    const period = data.period || {};
-    const roleLabel = reportRole(data);
-    const rows = [];
-    rows.push([`COHV REPORT - ${data.title}`]);
-    rows.push([roleLabel, sup.name || "", "Department", sup.department || ""]);
-    rows.push(["Area", [sup.block, sup.district, sup.state].filter(Boolean).join(", ")]);
-    rows.push(["Period From", period.from || "All", "Period To", period.to || "All"]);
-    rows.push(["Generated On", new Date().toLocaleString("en-IN")]);
-    rows.push([]);
-    rows.push(["VOLUNTEER AND REPORTING PERIOD"]);
-    rows.push(data.volunteer_columns || []);
-    (data.volunteers || []).forEach((r) => rows.push(r));
-    rows.push([]);
-    rows.push(["VOLUNTEER ACTIVITY SUMMARY (THIS PERIOD)"]);
-    rows.push(data.activity_columns || []);
-    (data.activity || []).forEach((r) => rows.push(r));
-    rows.push([]);
-    rows.push([`${(data.title || "").toUpperCase()} RECORDS`]);
-    rows.push(data.columns || []);
-    (data.rows || []).forEach((r) => rows.push(r));
-
-    csvDownload(rows, reportFilename(`COHV_${data.report_type}_${period.from || "All"}_${period.to || "All"}.csv`, sup));
+    const { report_type: type, period, columns, rows } = data;
+    const filename = reportFilename(`COHV_${type}_${period.from || "All"}_${period.to || "All"}.xlsx`, reportActor(data));
+    return downloadWorkbook(filename, [
+      { name: type, columns, rows },
+      { name: "Activity", columns: data.activity_columns, rows: data.activity },
+      { name: "Volunteers", columns: data.volunteer_columns, rows: data.volunteers },
+      { name: "Report details", columns: ["Field", "Value"], rows: [
+        ["Report", data.title], ["From", period.from], ["To", period.to],
+        [reportRole(data), reportActor(data).name],
+      ] },
+    ]);
   },
 };

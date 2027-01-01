@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Any, Literal
 from fastapi import UploadFile
+from pydantic import AwareDatetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.master_module.lookups.schemas import (
@@ -77,7 +78,7 @@ class TrainingImpartedCreate(BaseModel):
         default=None,
         description="Detailed description of the training imparted",
     )
-    captured_at: datetime | None = Field(
+    captured_at: AwareDatetime | None = Field(
         default=None,
         description="Offline capture timestamp, defaults to now",
     )
@@ -237,7 +238,7 @@ class TrainingAttendedCreate(BaseModel):
         default=False,
         description="Whether a training certificate was issued",
     )
-    captured_at: datetime | None = Field(
+    captured_at: AwareDatetime | None = Field(
         default=None,
         description="Offline capture timestamp, defaults to now",
     )

@@ -1,3 +1,4 @@
+import { LocalFilter, matchesFilter } from "@/components/common/Filter.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, { useState } from "react";
 import { METRICS } from "@/features/cohv-module/Supervisor/service.js";
@@ -11,17 +12,19 @@ export default function VolunteerListingModal({
   shownMetrics,
   onSelectVolunteer,
 }) {
+  const [filters, setFilters] = useState({});
   const [currentPage, setCurrentPage] = useState(0);
 
   if (!isOpen) return null;
 
   const activeMetrics = METRICS.filter((m) => shownMetrics[m.k]);
-  const totalItems = (volunteers || []).length;
+  const rows = (volunteers || []).filter(row => matchesFilter(row, filters));
+  const totalItems = rows.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const page = Math.min(currentPage, totalPages - 1);
 
   const startIdx = page * PAGE_SIZE;
-  const currentSlice = (volunteers || []).slice(startIdx, startIdx + PAGE_SIZE);
+  const currentSlice = rows.slice(startIdx, startIdx + PAGE_SIZE);
 
   return (
     <div
@@ -42,6 +45,7 @@ export default function VolunteerListingModal({
           </button>
         </div>
 
+        <LocalFilter rows={volunteers} onApply={values => { setFilters(values); setCurrentPage(0); }} />
         <div style={{ overflowX: "auto", flex: 1 }}>
           <table className="tbl vtbl">
             <thead>

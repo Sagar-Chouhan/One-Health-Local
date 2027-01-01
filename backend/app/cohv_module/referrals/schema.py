@@ -3,6 +3,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any, Literal
 
+from pydantic import AwareDatetime
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -89,7 +90,7 @@ class ReferralCreate(BaseModel):
         max_length=200,
     )
 
-    captured_at: datetime | None = None
+    captured_at: AwareDatetime | None = None
     photos: list[Any] = Field(default_factory=list)
     videos: list[Any] = Field(default_factory=list)
     documents: list[Any] = Field(default_factory=list)
@@ -346,6 +347,7 @@ class ReferralListItem(BaseModel):
     description: str | None = None
     is_followed_up: bool
     verification_status: str
+    captured_at: datetime
     created_at: datetime
     photos: list[ReferralAttachment] = Field(default_factory=list)
     videos: list[ReferralAttachment] = Field(default_factory=list)

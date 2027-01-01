@@ -1,3 +1,4 @@
+import { LocalFilter, matchesFilter, PortalFilter, portalParams } from "@/components/common/Filter.jsx";
 import Pagination from "@/components/common/Pagination.jsx";
 import React, { useState, useMemo } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
@@ -38,14 +39,17 @@ export default function ResourcePage({ district = false, state = false, nohm = f
   // Dynamic state for field materials and stories
   const [materials, setMaterials] = useState(() => resourceService.getMaterials());
   const [localStories, setLocalStories] = useState(readStoredStories);
+  const [filters, setFilters] = useState(() => nohm ? {
+    filter_state: String(account?.state_lgd_code || ""),
+    filter_district: String(account?.district_lgd_code || ""),
+  } : {});
+  const [materialFilter, setMaterialFilter] = useState({});
   const storyPage = Math.max(1, Number(searchParams.get("page")) || 1);
   const scopedPortal = district || state || nohm;
   const mode = nohm ? "nohm" : state ? "state" : district ? "district" : "supervisor";
   const storiesPath = scopedPortal ? `/api/${mode}/me/stories` : "/api/success-stories/all";
   const storiesQuery = useApiQuery(storiesPath, scopedPortal ? {
-    page: storyPage, page_size: 12,
-    ...(nohm && account?.state_lgd_code ? { state_lgd_code: account.state_lgd_code } : {}),
-    ...(nohm && account?.district_lgd_code ? { district_lgd_code: account.district_lgd_code } : {}),
+    ...portalParams(mode, filters), page: storyPage, page_size: 12,
   } : {}, { auth: scopedPortal, skip: activeTab !== "stories" });
   const team = useApiQuery("/api/supervisors/me/team", {}, {
     auth: true, skip: scopedPortal || session?.role !== "supervisor" || activeTab !== "stories",
@@ -90,7 +94,7 @@ export default function ResourcePage({ district = false, state = false, nohm = f
       {/* Main Shell matching prototype .r-shell */}
       <main id="main" className="w-full min-h-[calc(100vh-140px)] bg-[#f7f3f0] py-3.5 px-4 md:px-8">
         <div className="max-w-7xl mx-auto">
-          {nohm && <StateFilter />}
+          {nohm && activeTab !== "stories" && <StateFilter />}
           {/* Top Pill Toggle — Three sections */}
           <div
             className="flex gap-1.5 bg-white p-1.5 rounded-full border border-[#e2dad5] shadow-xs w-fit mb-3.5"
@@ -126,20 +130,24 @@ export default function ResourcePage({ district = false, state = false, nohm = f
 
           {/* Tab 2: Field Materials */}
           {activeTab === "materials" && (
+            <>
+            <LocalFilter rows={materials} initial={materialFilter} onApply={setMaterialFilter} />
             <FieldMaterialsTab
-              resources={materials}
+              resources={materials.filter(row => matchesFilter(row, materialFilter))}
               onAddResource={handleAddResource}
               onDeleteResource={handleDeleteResource}
               isAdmin={false}
-            />
+            /></>
           )}
 
           {/* Tab 3: Success Stories */}
           {activeTab === "stories" && (
             <>
+            {scopedPortal ? <PortalFilter mode={mode} initial={filters} onApply={values => { setFilters(values); setSearchParams({ tab: "stories" }); }} />
+              : <LocalFilter rows={stories} initial={filters} onApply={setFilters} />}
             {storiesQuery.isLoading ? <p role="status">Loading success stories…</p> : storiesQuery.error ? <p role="alert">{storiesQuery.error.message || "Could not load stories."}</p> :
             <SuccessStoriesTab
-              stories={stories}
+              stories={scopedPortal ? stories : stories.filter(row => matchesFilter(row, filters))}
               onAddStory={handleAddStory}
               onDeleteStory={handleDeleteStory}
               session={session}

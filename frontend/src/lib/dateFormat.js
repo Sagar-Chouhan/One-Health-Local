@@ -54,3 +54,13 @@ export function formatDateTimeDMY(value, fallback = "—") {
   const min = String(d.getMinutes()).padStart(2, "0");
   return `${dd}-${mm}-${yyyy}, ${hh}:${min}`;
 }
+
+const submissionTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+export function formatSubmissionTime(value) {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? submissionTime.format(date) + " IST" : "?";
+}

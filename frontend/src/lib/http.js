@@ -5,7 +5,9 @@ export function apiUrl(path, params) {
   const url = new URL(String(path).replace(/^\/+/, ''), `${(BASE || origin).replace(/\/+$/, '')}/`);
   const entries = params instanceof URLSearchParams ? params.entries() : Object.entries(params || {});
   for (const [key, value] of entries) {
-    if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value);
+    if (value === undefined || value === null || value === '') continue;
+    if (params instanceof URLSearchParams) url.searchParams.append(key, value);
+    else url.searchParams.set(key, value);
   }
   return url;
 }

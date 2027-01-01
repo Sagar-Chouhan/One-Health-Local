@@ -1,3 +1,6 @@
+import { downloadWorkbook } from "@/lib/workbook.js";
+import { loadPdfTools } from "@/lib/pdf.js";
+import { useToast } from "@/shell/ToastContext.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import React, {
   useEffect,
@@ -9,6 +12,76 @@ import React, {
 } from "react";
 import { echarts } from "@/lib/charts.js";
 import { Icon } from "@/lib/icons.jsx";
+
+function ActivityExports({ entityLabel, data, categories, disabled, exportImage }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const toast = useToast();
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event) {
+      if (!root.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  async function download(format) {
+    setOpen(false);
+    setBusy(true);
+    try {
+      const filename = entityLabel + "-activity";
+      if (format === "PNG") return exportImage(filename + ".png");
+      const columns = [entityLabel, ...categories.map(cat => cat.label), "Total"];
+      const rows = data.map(row => {
+        const counts = categories.map(cat => Number(row.raw[cat.key] || 0));
+        return [row.name, ...counts, counts.reduce((sum, count) => sum + count, 0)];
+      });
+      if (format === "Excel") {
+        await downloadWorkbook(filename + ".xlsx", [{ name: "Activity", columns, rows }]);
+      } else {
+        const { jsPDF, autoTable } = await loadPdfTools();
+        const pdf = new jsPDF({ orientation: "landscape" });
+        pdf.text(entityLabel + " Activity Breakdown", 14, 16);
+        autoTable(pdf, { startY: 22, head: [columns], body: rows, headStyles: { fillColor: [128, 43, 72] } });
+        pdf.save(filename + ".pdf");
+      }
+    } catch (error) {
+      toast(error.message || "Export failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div ref={root} className="relative shrink-0"
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={event => {
+        if (event.key === "Escape") { setOpen(false); trigger.current.focus(); }
+      }}>
+      <button type="button" ref={trigger} className="fbtn" aria-expanded={open}
+        aria-label={entityLabel + " activity export options"} title="Export options"
+        disabled={busy || disabled} onClick={() => setOpen(value => !value)}>
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+          <circle cx="9" cy="3" r="1.7" /><circle cx="9" cy="9" r="1.7" /><circle cx="9" cy="15" r="1.7" />
+        </svg>
+      </button>
+      {open && !disabled && (
+        <div className="absolute right-0 top-full z-50 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+          {["Excel", "PDF", "PNG"].map(format => (
+            <button key={format} type="button" onClick={() => download(format)}
+              className="block w-full rounded-md px-3 py-2 text-left text-sm font-medium text-slate-800 hover:bg-slate-100">
+              Export {format}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * 6 Chart Categories with corresponding distinct color palette matching reference UI
@@ -255,9 +328,7 @@ const VolunteerPerformanceChart = React.forwardRef(function VolunteerPerformance
     }
   };
 
-  // Expose exportImage method for parent toolbar / screenshot download
-  useImperativeHandle(ref, () => ({
-    exportImage: (filename = "volunteer-performance-chart.png") => {
+  const exportImage = (filename = "volunteer-performance-chart.png") => {
       if (!chartInstance.current) return;
       const url = chartInstance.current.getDataURL({
         type: "png",
@@ -270,7 +341,9 @@ const VolunteerPerformanceChart = React.forwardRef(function VolunteerPerformance
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-    },
+  };
+  useImperativeHandle(ref, () => ({
+    exportImage,
     getChartInstance: () => chartInstance.current,
   }));
 
@@ -685,12 +758,6 @@ const VolunteerPerformanceChart = React.forwardRef(function VolunteerPerformance
           <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
             {chartData.length} {entityLabel.toLowerCase()}{chartData.length === 1 ? "" : "s"}
           </span>
-          {chartData.length > 7 && (
-            <span className="text-[10px] font-medium text-slate-400">
-              · Scroll to see all
-            </span>
-          )}
-
           {/* Outlier Alert with quick toggle to hide/show test accounts */}
           {outlierInfo && (
             <span className="inline-flex items-center gap-1.5 text-xs bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-0.5 rounded-md ml-1">
@@ -710,10 +777,10 @@ const VolunteerPerformanceChart = React.forwardRef(function VolunteerPerformance
         </div>
 
         {/* Dynamic Volunteer Selection Dropdown */}
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 max-w-full flex-[1_1_13rem] items-center justify-end gap-2">
           <VolunteerPhoto url={volunteers?.find(v => String(v.id) === String(activeVolunteerId))?.photo_url} />
           <select
-            className="text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400 cursor-pointer shadow-xs hover:border-slate-300 transition-colors"
+            className="min-w-0 w-full max-w-[14rem] text-xs border border-slate-200 rounded-md px-2.5 py-1.5 bg-white text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-slate-400 cursor-pointer shadow-xs hover:border-slate-300 transition-colors"
             value={activeVolunteerId}
             onChange={(e) => handleVolunteerChange(e.target.value)}
             aria-label={`Select ${entityLabel.toLowerCase()}`}
@@ -725,6 +792,8 @@ const VolunteerPerformanceChart = React.forwardRef(function VolunteerPerformance
               </option>
             ))}
           </select>
+          <ActivityExports entityLabel={entityLabel} data={chartData} categories={activeCategories}
+            exportImage={exportImage} disabled={isLoading || !!error || !chartData.length || !activeCategories.length} />
 
           {activeVolunteerId !== "all" && (
             <button

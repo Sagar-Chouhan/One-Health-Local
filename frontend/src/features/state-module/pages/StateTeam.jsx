@@ -1,3 +1,4 @@
+import { matchesFilter, PortalFilter, portalParams } from "@/components/common/Filter.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -11,17 +12,18 @@ export default function StateTeam() {
   const { mode, prefix, apiBase, scope, area } = usePortal();
   const [params, setParams] = useSearchParams();
   const [person, setPerson] = useState(null);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(() => ({
+    filter_state: String(scope.state_lgd_code || ""),
+    filter_district: String(scope.district_lgd_code || ""),
+  }));
   const volunteersView = params.get("view") === "volunteers";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const supervisorId = params.get("supervisor_id") || "";
-  const supervisors = useApiQuery(`${apiBase}/supervisor-performance`, scope, { auth: true });
+  const supervisors = useApiQuery(`${apiBase}/supervisor-performance`, mode === "nohm" ? { state_lgd_code: filters.filter_state, district_lgd_code: filters.filter_district } : scope, { auth: true });
   const volunteers = useApiQuery(`${apiBase}/volunteers`, {
-    ...scope, page, page_size: 25, supervisor_id: supervisorId,
+    ...portalParams(mode, filters), page, page_size: 25, supervisor_id: supervisorId,
   }, { auth: true, skip: !volunteersView });
-  const filtered = useMemo(() => (supervisors.data || []).filter((row) =>
-    [row.supervisor_name, row.supervisor_code, row.designation, row.department_name, row.state_name, row.district_name].join(" ").toLowerCase().includes(search.toLowerCase()),
-  ), [supervisors.data, search]);
+  const filtered = useMemo(() => (supervisors.currentData || []).filter(row => matchesFilter(row, filters)), [supervisors.currentData, filters]);
   const update = (changes) => {
     const next = new URLSearchParams(params);
     next.delete("page");
@@ -46,13 +48,13 @@ export default function StateTeam() {
   ];
   const query = volunteersView ? volunteers : supervisors;
   if (mode === "nohm") columns.splice(1, 0, { key: "state_name", label: "State / UT" });
-  return <DistrictPage mode={mode} title="Supervisors & COHVs" active={`${prefix}-team`}>
+  return <DistrictPage listFilter mode={mode} title="Supervisors & COHVs" active={`${prefix}-team`}>
     <nav className="district-tabs" aria-label="Team views"><button className={!volunteersView ? "active" : ""} aria-current={!volunteersView ? "page" : undefined} onClick={() => { setPerson(null); setParams({}); }}>Supervisors</button><button className={volunteersView ? "active" : ""} aria-current={volunteersView ? "page" : undefined} onClick={() => { setPerson(null); setParams({ view: "volunteers" }); }}>Volunteers</button></nav>
+    <PortalFilter initial={filters} mode={mode} onApply={values => { setFilters(values); update(filters.filter_state !== values.filter_state || filters.filter_district !== values.filter_district ? { supervisor_id: "" } : {}); }}>
+      {volunteersView && <label className="grid min-w-0 flex-[1_1_14rem] gap-1 text-xs font-semibold text-slate-700">Reporting supervisor<select className="h-10 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 focus:border-[#802b48]" value={supervisorId} onChange={(event) => update({ supervisor_id: event.target.value })}><option value="">All supervisors</option>{(supervisors.data || []).map((row) => <option key={row.supervisor_id} value={row.supervisor_id}>{row.supervisor_name} · {row.department_name || row.supervisor_code}{mode === "nohm" ? ` · ${row.state_name || ""}` : ""}</option>)}</select></label>}
+    </PortalFilter>
     <div className="district-toolbar">
-      {volunteersView ? <>
-        <label>Reporting supervisor<select value={supervisorId} onChange={(event) => update({ supervisor_id: event.target.value })}><option value="">All supervisors</option>{(supervisors.data || []).map((row) => <option key={row.supervisor_id} value={row.supervisor_id}>{row.supervisor_name} · {row.department_name || row.supervisor_code}{mode === "nohm" ? ` · ${row.state_name || ""}` : ""}</option>)}</select></label>
-        <span className="district-muted">Active volunteers only</span>
-      </> : <label>Find supervisor<input type="search" value={search} placeholder="Name, COHV ID, department…" onChange={(event) => { setSearch(event.target.value); update({ page: "1" }); }} /></label>}
+      {volunteersView && <span className="district-muted">Active volunteers only</span>}
       <p className="district-muted">Supervisors and volunteers across {area}</p>
     </div>
     <DistrictTable columns={columns} rows={volunteersView ? volunteers.currentData?.data || [] : filtered.slice((page - 1) * 25, page * 25)}

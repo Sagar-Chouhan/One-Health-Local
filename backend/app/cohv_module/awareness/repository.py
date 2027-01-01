@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.common.capture_time import CAPTURE_TIME_SQL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -43,14 +44,14 @@ def insert(db: Session, volunteer_id: int, values: dict[str, Any]) -> dict[str, 
     if params.get("department_id") is not None and not params["department_id"]:
         params["department_id"] = []
 
-    return dict(db.execute(text("""
+    return dict(db.execute(text(f"""
         INSERT INTO public.awareness_activity (
-            volunteer_id, client_ref, device_id, awareness_activity_id,
+            volunteer_id, client_ref, captured_at, device_id, awareness_activity_id,
             activity_date, village_lgd_code, people_reached, awareness_topic_id,
             topic_other, department_id, department_other, description, latitude, longitude,
             gps_accuracy_m, gps_unavailable_reason
         ) VALUES (
-            :volunteer_id, :client_ref, :device_id, :awareness_activity_id,
+            :volunteer_id, :client_ref, {CAPTURE_TIME_SQL}, :device_id, :awareness_activity_id,
             :activity_date, :village_lgd_code, :people_reached, :awareness_topic_id,
             :topic_other, :department_id, :department_other, :description, :latitude, :longitude,
             :gps_accuracy_m, :gps_unavailable_reason
@@ -112,7 +113,7 @@ def list_page(db: Session, volunteer_id: int, filters: dict[str, Any]) -> tuple[
         """)
         params["search"] = f"%{filters['search']}%"
     where = " AND ".join(conditions)
-    sort_column = {"activity_date": "a.activity_date", "created_at": "a.created_at"}[filters["sort_by"]]
+    sort_column = {"captured_at": "a.captured_at", "activity_date": "a.activity_date", "created_at": "a.created_at"}[filters["sort_by"]]
     direction = "ASC" if filters["sort_order"] == "asc" else "DESC"
     joins = """
         FROM public.awareness_activity a
@@ -199,7 +200,7 @@ def list_all(
             JOIN public.v_village_hierarchy vh
               ON vh.village_lgd_code = a.village_lgd_code
             {where_sql}
-            ORDER BY a.activity_date DESC, a.awareness_id DESC
+            ORDER BY a.captured_at DESC, a.awareness_id DESC
             """
         ),
         params,

@@ -5,7 +5,6 @@ import { Icon } from "@/lib/icons.jsx";
 import AtAGlanceTiles from "@/features/cohv-module/Supervisor/components/AtAGlanceTiles.jsx";
 import DataMapSection from "@/features/cohv-module/Supervisor/components/DataMapSection.jsx";
 import PerformanceKPIs from "@/features/cohv-module/Supervisor/components/PerformanceKPIs.jsx";
-import ApprovalsReportsJump from "@/features/cohv-module/Supervisor/components/ApprovalsReportsJump.jsx";
 import {
   getSupervisorGeoData,
   normalizeSupervisorProfile,
@@ -153,15 +152,6 @@ export default function SupervisorDashboardPage() {
             <span>Your team's totals — the indicators the volunteers see in their app</span>
           </div>
           <PerformanceKPIs summary={summary} />
-        </section>
-
-        {/* Section 4: Approvals & Reports */}
-        <section aria-label="Approvals and Reports" className="sup-section">
-          <div className="sec-h">
-            <h2>Approvals &amp; Reports</h2>
-            <span>Review and sign off your team's work</span>
-          </div>
-          <ApprovalsReportsJump />
         </section>
         </>}
       </main>

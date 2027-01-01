@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useApiQuery } from "@/store/api.js";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
-import { formatDateTimeDMY } from "@/lib/dateFormat.js";
+import { formatDateTimeDMY, formatSubmissionTime } from "@/lib/dateFormat.js";
 import AttachmentViewer from "@/components/common/AttachmentViewer.jsx";
 import { SubmittedDetails } from "@/components/common/RecordDetailsModal.jsx";
 
@@ -50,7 +50,7 @@ export default function AlertDetailsModal({ alert, onClose }) {
               </span>
             </Field>
             <Field label="Location">{[alert.village_name, alert.block_name, alert.district_name, alert.state_name].filter(Boolean).join(" · ")}</Field>
-            <Field label="Raised at">{formatDateTimeDMY(alert.captured_at || alert.created_at || alert.alert_date)}</Field>
+            <Field label="Raised at">{formatSubmissionTime(alert.captured_at)}</Field>
             <Field label="Workflow stage">{[alert.stage, alert.owner_label || alert.current_owner].filter(Boolean).join(" · ")}</Field>
           </dl>
           {query.isError ? (

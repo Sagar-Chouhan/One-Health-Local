@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from fastapi import UploadFile
+from pydantic import AwareDatetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.common.attachments import AttachmentResponse
@@ -57,6 +58,7 @@ class SuccessStoryCreate(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     volunteer_id: int = Field(gt=0)
+    captured_at: AwareDatetime | None = None
     client_ref: str | None = Field(default=None, min_length=1, max_length=64)
     device_id: str | None = Field(default=None, min_length=1, max_length=50)
     title: str = Field(min_length=1, max_length=250)
@@ -230,7 +232,7 @@ class SuccessStoryListQuery(BaseModel):
     verification_status: VerificationStatus | None = None
     from_date: date | None = None
     to_date: date | None = None
-    sort_by: Literal["story_date", "created_at", "updated_at"] = "story_date"
+    sort_by: Literal["captured_at", "story_date", "created_at", "updated_at"] = "captured_at"
     sort_order: Literal["asc", "desc"] = "desc"
 
     @model_validator(mode="after")

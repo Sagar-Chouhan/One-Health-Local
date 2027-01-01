@@ -1,3 +1,4 @@
+import Filter from "@/components/common/Filter.jsx";
 import { useToast } from "@/shell/ToastContext.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { useEffect, useState } from "react";
@@ -31,6 +32,17 @@ function VolunteerStatus({ status }) {
 function choicePair(choice) {
   return typeof choice === "object" ? [String(choice.value), choice.label] : [choice, choice];
 }
+
+const volunteerWidths = {
+  volunteer_id: "w-14",
+  volunteer_code: "w-32 whitespace-nowrap tabular-nums",
+  photo_path: "w-16",
+  volunteer_name: "min-w-32",
+  mobile_no: "w-28 whitespace-nowrap tabular-nums",
+  email: "min-w-40 [overflow-wrap:anywhere]",
+  department_name: "min-w-36",
+  status: "w-24",
+};
 
 function recordValue(record, column) {
   if (record.display_values && Object.hasOwn(record.display_values, column)) {
@@ -74,14 +86,26 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
     return () => controller.abort();
   }, [controls, master.name, onAccessError, refresh]);
 
-  function applyFilters(event) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const q = String(values.get("q")).trim();
-    const filters = master.filters
-      .map(({ name }) => [name, String(values.get(name)).trim()])
-      .filter(([, value]) => value)
-      .map(([name, value]) => `${name}:${value}`);
+  const parents = {
+    district_lgd_code: "state_lgd_code",
+    block_lgd_code: "district_lgd_code",
+    gram_panchayat_lgd_code: "block_lgd_code",
+    village_lgd_code: "gram_panchayat_lgd_code",
+  };
+  const filterFields = master.filters.map(field => {
+    const parent = parents[field.name];
+    const options = field.type === "boolean"
+      ? [{ value: "true", label: "Yes" }, { value: "false", label: "No" }]
+      : field.choices?.length ? field.choices.map(choice => {
+          const [value, text] = choicePair(choice);
+          return { value, label: text, parent: choice.parents?.[parent] };
+        }) : undefined;
+    return { name: field.name, label: field.label || label(field.name), parent, options,
+      type: field.type === "integer" ? "number" : "text" };
+  });
+
+  function applyFilters({ q = "", ...values }) {
+    const filters = Object.entries(values).map(([name, value]) => name + ":" + value);
     changePage({ q, filters, page: 1 });
   }
 
@@ -133,6 +157,13 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
     }
   }
 
+  const volunteers = master.name === "volunteer_registration";
+  const columns = volunteers
+    ? master.columns.flatMap((column) => column === "volunteer_name" ? ["photo_path", column] : [column])
+    : master.columns;
+  const cellStyle = (column) => volunteers
+    ? "px-2 text-[13px] leading-5 " + (volunteerWidths[column] || "")
+    : "min-w-24 px-3";
   const pageCount = Math.max(1, Math.ceil((data?.total || 0) / controls.pageSize));
   const atFirstPage = loading || controls.page <= 1;
   const atLastPage = loading || controls.page >= pageCount;
@@ -142,45 +173,7 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
         <h2 id="master-table-title" className="text-lg font-bold text-slate-900 sm:text-xl">{master.label}</h2>
         <button type="button" className={`${primaryStyle} shrink-0`} onClick={() => open("create")}>Add record</button>
       </header>
-      <div className="border-y border-slate-200 bg-slate-50/75 px-4 py-3.5 sm:px-5">
-        <form onSubmit={applyFilters} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-700">
-            Search
-            <input type="search" name="q" className={`${inputStyle} h-10 min-w-0 font-normal`} maxLength={160} placeholder="Search records" />
-          </label>
-          {master.filters.map((field) => (
-            <label key={field.name} className="grid min-w-0 gap-1.5 text-xs font-semibold text-slate-700">
-              {field.label || (field.name === "department_id" ? "Department Name" : label(field.name))}
-              {field.type === "boolean" ? (
-                <select className={`${inputStyle} h-10 w-full min-w-0 font-normal`} name={field.name}>
-                  <option value="">All</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                </select>
-              ) : field.choices?.length ? (
-                <select className={`${inputStyle} h-10 w-full min-w-0 truncate font-normal`} name={field.name}>
-                  <option value="">All</option>
-                  {field.choices.map((choice) => {
-                    const [value, text] = choicePair(choice);
-                    return <option key={value} value={value}>{text}</option>;
-                  })}
-                </select>
-              ) : (
-                <input
-                  className={`${inputStyle} h-10 w-full min-w-0 font-normal`}
-                  name={field.name}
-                  type={field.type === "integer" ? "number" : "text"}
-                  maxLength={160}
-                />
-              )}
-            </label>
-          ))}
-          <div className="grid grid-cols-2 gap-2">
-            <button className={`${primaryStyle} h-10`} type="submit">Apply</button>
-            <button className={`${buttonStyle} h-10`} type="reset" onClick={() => changePage({ q: "", filters: [], page: 1 })}>Clear</button>
-          </div>
-        </form>
-      </div>
+      <Filter fields={filterFields} onApply={applyFilters} />
       {notice && <p role="status" className="m-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
       {loadError ? (
         <div className="p-4 text-sm text-red-800" role="alert">
@@ -191,11 +184,13 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
         <p role="status" className="p-4 text-sm text-slate-600">Loading records…</p>
       ) : (
         <div className="overflow-x-auto focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-[#802b48]" role="region" aria-label="Records table" tabIndex={0}>
-          <table className="w-full min-w-[30rem] border-collapse text-left text-sm">
+          <table className="w-full min-w-[30rem] border-collapse text-center text-sm">
             <thead className="border-b border-slate-200 bg-slate-100/75 text-xs font-semibold text-slate-700">
               <tr>
-                {master.columns.map((column) => (
-                  <th key={column} scope="col" className="min-w-24 px-3 py-3 leading-4">{master.column_labels?.[column] || label(column)}</th>
+                {columns.map((column) => (
+                  <th key={column} scope="col" className={cellStyle(column) + " py-3 text-center align-middle"}>
+                    {volunteers && column === "photo_path" ? "Photo" : volunteers && column === "volunteer_id" ? "ID" : master.column_labels?.[column] || label(column)}
+                  </th>
                 ))}
                 <th scope="col" className="sticky right-0 w-px bg-slate-100 px-3 py-3 text-center shadow-[-1px_0_0_#e2e8f0]">Actions</th>
               </tr>
@@ -203,14 +198,26 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
             <tbody>
               {data.records.map((item) => (
                 <tr key={item[master.key]} className="border-t border-slate-100 bg-white text-slate-800 even:bg-slate-50 hover:bg-[#fbf4f7]">
-                  {master.columns.map((column) => (
-                    <td key={column} className={`px-3 py-2 break-words ${column === master.key ? "whitespace-nowrap tabular-nums text-slate-600" : ""}`}>
-                      {column === "volunteer_name" && item.photo_path && <VolunteerPhoto url={`/api/uploads/${item.photo_path}`} className="mr-2" />}
-                      {column === "is_active" ? <StatusValue active={item[column]} /> : column === "status" ? <VolunteerStatus status={item[column]} /> : recordValue(item, column)}
+                  {columns.map((column) => (
+                    <td key={column} className={`${cellStyle(column)} py-2.5 text-center align-middle break-words ${column === master.key ? "whitespace-nowrap tabular-nums text-slate-600" : ""}`}>
+                      {volunteers && column === "photo_path" ? (
+                        <VolunteerPhoto
+                          url={item.photo_path ? `/api/uploads/${item.photo_path}` : null}
+                          className="!rounded-full"
+                          fallback={<span className="text-slate-400">&mdash;</span>}
+                        />
+                      ) : volunteers && column === "volunteer_name" ? (
+                        <span className="text-balance font-medium [overflow-wrap:anywhere]">{recordValue(item, column)}</span>
+                      ) : column === "volunteer_name" ? (
+                        <div className="flex items-center justify-center gap-2">
+                          {item.photo_path && <VolunteerPhoto url={`/api/uploads/${item.photo_path}`} className="!rounded-full" />}
+                          <span className="min-w-0 text-balance font-medium [overflow-wrap:anywhere]">{recordValue(item, column)}</span>
+                        </div>
+                      ) : column === "is_active" ? <StatusValue active={item[column]} /> : column === "status" ? <VolunteerStatus status={item[column]} /> : recordValue(item, column)}
                     </td>
                   ))}
                   <td className="sticky right-0 bg-inherit px-2 py-2 shadow-[-1px_0_0_#e2e8f0] sm:px-3">
-                    <div className="flex justify-end gap-1.5 whitespace-nowrap sm:gap-2">
+                    <div className="flex justify-center gap-1.5 whitespace-nowrap sm:gap-2">
                       <button type="button" aria-label={`Edit record ${item[master.key]}`} className={`${buttonStyle} !px-2 !py-1.5 !text-xs sm:!px-3`} onClick={() => open("edit", item)}>Edit</button>
                       <button type="button" aria-label={`Delete record ${item[master.key]}`} className={`${dangerStyle} !px-2 !py-1.5 !text-xs sm:!px-3`} onClick={() => open("delete", item)}>Delete</button>
                     </div>
@@ -218,7 +225,7 @@ export default function MasterTable({ master, onAccessError, onCatalogChange }) 
                 </tr>
               ))}
               {!data.records.length && (
-                <tr><td colSpan={master.columns.length + 1} className="p-5 text-center text-slate-600">No records found.</td></tr>
+                <tr><td colSpan={columns.length + 1} className="p-5 text-center text-slate-600">No records found.</td></tr>
               )}
             </tbody>
           </table>

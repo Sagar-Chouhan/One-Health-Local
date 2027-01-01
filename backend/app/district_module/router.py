@@ -1,6 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
+from app.common.geographic_service import ListFilters
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 
 from app.auth.district import get_current_district
@@ -77,11 +78,11 @@ def supervisor_details(district: CurrentDistrict, service: Service, period: Peri
 @router.get('/me/team', response_model=VolunteerPage)
 @router.get('/me/volunteers', response_model=VolunteerPage)
 def list_volunteers(
-    district: CurrentDistrict, service: Service, period: Period, page: Page = 1, page_size: PageSize = 25,
+    district: CurrentDistrict, service: Service, filters: Annotated[ListFilters, Depends()], period: Period, page: Page = 1, page_size: PageSize = 25,
     supervisor_id: int | None = Query(default=None, gt=0), status: VolunteerStatus | None = None,
 ):
     """District volunteers for the list/map; optionally filter to a supervisor in this district."""
-    return service.volunteers(district, period, page=page, page_size=page_size, supervisor_id=supervisor_id, status=status)
+    return service.volunteers(district, period, page=page, page_size=page_size, supervisor_id=supervisor_id, status=status, filters=filters)
 
 
 @router.get('/me/volunteers/{volunteer_id}', response_model=DistrictVolunteer)
@@ -90,22 +91,22 @@ def volunteer_details(district: CurrentDistrict, service: Service, period: Perio
 
 
 @router.get('/me/registrations', response_model=VolunteerPage)
-def registrations(district: CurrentDistrict, service: Service, page: Page = 1, page_size: PageSize = 25, status: VolunteerStatus | None = None):
+def registrations(district: CurrentDistrict, service: Service, filters: Annotated[ListFilters, Depends()], page: Page = 1, page_size: PageSize = 25, status: VolunteerStatus | None = None):
     """District registration queue, with the same volunteer statuses as the supervisor portal."""
-    return service.registrations(district, page=page, page_size=page_size, status=status)
+    return service.registrations(district, page=page, page_size=page_size, status=status, filters=filters)
 
 
 @router.get('/me/alerts')
-def alerts(district: CurrentDistrict, service: Service, period: Period, page: Page = 1, page_size: PageSize = 25):
-    return service.alerts(district, period, page=page, page_size=page_size)
+def alerts(district: CurrentDistrict, service: Service, filters: Annotated[ListFilters, Depends()], period: Period, page: Page = 1, page_size: PageSize = 25):
+    return service.alerts(district, period, page=page, page_size=page_size, filters=filters)
 
 
 @router.get('/me/verifications', response_model=RecordPage)
 def verifications(
-    district: CurrentDistrict, service: Service, period: Period, page: Page = 1, page_size: PageSize = 25,
+    district: CurrentDistrict, service: Service, filters: Annotated[ListFilters, Depends()], period: Period, page: Page = 1, page_size: PageSize = 25,
     record_type: str | None = None,
 ):
-    return service.verifications(district, period, page=page, page_size=page_size, record_type=record_type)
+    return service.verifications(district, period, page=page, page_size=page_size, record_type=record_type, filters=filters)
 
 
 @router.get('/me/reports/{report_type}')
@@ -115,6 +116,6 @@ def module_report(district: CurrentDistrict, service: Service, period: Period, r
 
 
 @router.get('/me/stories')
-def district_stories(district: CurrentDistrict, service: Service, page: Page = 1, page_size: PageSize = 12):
+def district_stories(district: CurrentDistrict, service: Service, filters: Annotated[ListFilters, Depends()], page: Page = 1, page_size: PageSize = 12):
     """Success-story feed limited to volunteers in this account's district."""
-    return service.stories(district, page=page, page_size=page_size)
+    return service.stories(district, page=page, page_size=page_size, filters=filters)

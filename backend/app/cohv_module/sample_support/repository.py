@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.common.capture_time import CAPTURE_TIME_SQL
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -52,7 +53,7 @@ def insert(db: Session, values: dict[str, Any]) -> dict[str, Any]:
     return dict(
         db.execute(
             text(
-                """
+                f"""
                 INSERT INTO public.sample_support (
                     volunteer_id, client_ref, device_id, sample_type_id,
                     sample_date, sample_count, village_lgd_code, section, description,
@@ -62,7 +63,7 @@ def insert(db: Session, values: dict[str, Any]) -> dict[str, Any]:
                     :volunteer_id, :client_ref, :device_id, :sample_type_id,
                     :sample_date, :sample_count, :village_lgd_code, :section, :description,
                     :latitude, :longitude, :gps_accuracy_m,
-                    :gps_unavailable_reason, COALESCE(:captured_at, CURRENT_TIMESTAMP)
+                    :gps_unavailable_reason, {CAPTURE_TIME_SQL}
                 )
                 RETURNING sample_id, sample_code, verification_status
                 """
@@ -140,7 +141,7 @@ def list_page(
         params["search"] = f"%{filters['search']}%"
 
     where = " AND ".join(conditions)
-    sort_column = {"sample_date": "s.sample_date", "created_at": "s.created_at"}[
+    sort_column = {"captured_at": "s.captured_at", "sample_date": "s.sample_date", "created_at": "s.created_at"}[
         filters["sort_by"]
     ]
     direction = "ASC" if filters["sort_order"] == "asc" else "DESC"
@@ -205,7 +206,7 @@ def list_all(
                    s.verification_status, s.captured_at, s.created_at
             {joins}
             {where_sql}
-            ORDER BY s.sample_date DESC, s.sample_id DESC
+            ORDER BY s.captured_at DESC, s.sample_id DESC
             """
         ),
         params,

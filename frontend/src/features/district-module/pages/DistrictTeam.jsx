@@ -1,3 +1,4 @@
+import { matchesFilter, PortalFilter } from "@/components/common/Filter.jsx";
 import VolunteerPhoto from "@/components/common/VolunteerPhoto.jsx";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -9,17 +10,15 @@ import PersonDetails from "@/features/district-module/components/PersonDetails.j
 export default function DistrictTeam() {
   const [params, setParams] = useSearchParams();
   const [person, setPerson] = useState(null);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({});
   const volunteersView = params.get("view") === "volunteers";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const supervisorId = params.get("supervisor_id") || "";
   const supervisors = useApiQuery("/api/district/me/supervisor-performance", {}, { auth: true });
   const volunteers = useApiQuery("/api/district/me/volunteers", {
-    page, page_size: 25, supervisor_id: supervisorId,
+    ...filters, page, page_size: 25, supervisor_id: supervisorId,
   }, { auth: true, skip: !volunteersView });
-  const filtered = useMemo(() => (supervisors.data || []).filter((row) =>
-    [row.supervisor_name, row.supervisor_code, row.designation, row.department_name].join(" ").toLowerCase().includes(search.toLowerCase()),
-  ), [supervisors.data, search]);
+  const filtered = useMemo(() => (supervisors.currentData || []).filter(row => matchesFilter(row, filters)), [supervisors.currentData, filters]);
   const update = (changes) => {
     const next = new URLSearchParams(params);
     next.delete("page");
@@ -45,11 +44,11 @@ export default function DistrictTeam() {
   const query = volunteersView ? volunteers : supervisors;
   return <DistrictPage title="Supervisors & COHVs" active="district-team">
     <nav className="district-tabs" aria-label="Team views"><button className={!volunteersView ? "active" : ""} aria-current={!volunteersView ? "page" : undefined} onClick={() => { setPerson(null); setParams({}); }}>Supervisors</button><button className={volunteersView ? "active" : ""} aria-current={volunteersView ? "page" : undefined} onClick={() => { setPerson(null); setParams({ view: "volunteers" }); }}>Volunteers</button></nav>
+    <PortalFilter mode="district" onApply={values => { setFilters(values); update({}); }}>
+      {volunteersView && <label className="grid min-w-0 flex-[1_1_14rem] gap-1 text-xs font-semibold text-slate-700">Reporting supervisor<select className="h-10 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900 focus:border-[#802b48]" value={supervisorId} onChange={(event) => update({ supervisor_id: event.target.value })}><option value="">All district supervisors</option>{(supervisors.data || []).map((row) => <option key={row.supervisor_id} value={row.supervisor_id}>{row.supervisor_name} · {row.department_name || row.supervisor_code}</option>)}</select></label>}
+    </PortalFilter>
     <div className="district-toolbar">
-      {volunteersView ? <>
-        <label>Reporting supervisor<select value={supervisorId} onChange={(event) => update({ supervisor_id: event.target.value })}><option value="">All district supervisors</option>{(supervisors.data || []).map((row) => <option key={row.supervisor_id} value={row.supervisor_id}>{row.supervisor_name} · {row.department_name || row.supervisor_code}</option>)}</select></label>
-        <span className="district-muted">Active volunteers only</span>
-      </> : <label>Find supervisor<input type="search" value={search} placeholder="Name, COHV ID, department…" onChange={(event) => { setSearch(event.target.value); update({ page: "1" }); }} /></label>}
+      {volunteersView && <span className="district-muted">Active volunteers only</span>}
       <p className="district-muted">Supervisors and volunteers in your assigned district</p>
     </div>
     <DistrictTable columns={columns} rows={volunteersView ? volunteers.currentData?.data || [] : filtered.slice((page - 1) * 25, page * 25)}

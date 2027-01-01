@@ -21,6 +21,7 @@ export default function ReportPage() {
     toDate,
     setToDate,
     searched,
+    working,
     dateSummary,
     handleSearch,
     handleReset,
@@ -51,7 +52,7 @@ export default function ReportPage() {
               setFromDate={setFromDate}
               toDate={toDate}
               setToDate={setToDate}
-              searched={searched}
+              searched={searched} working={working}
               dateSummary={dateSummary}
               onSearch={handleSearch}
               onReset={handleReset}
